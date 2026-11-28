@@ -2,6 +2,8 @@
 
 > [Chinese version](../../zh-CN/ja/benchmarks/confirmation-ja-v6-200m-plan.md) (reference text)
 
+> Run on 2026-11-28 (run-01): pass. H1 +26 (p 0.00095), guards met, H2 +8 (p 0.15) not passed; the 200M is the desktop `vimeml-ja-v6-200m`. See the [confirmation report](../reports/ja-v6-200m-confirmation-20261128/report.md).
+
 Drafted 2026-11-28. The plan counts as registered only once it and the execution code are committed; until then the 200M is not run on the `ime-kana-ja-v1` or `ime-kana-ja-colloq-v1` test split. Release gate principles are in the [v6 release scope](../release-ja-v6-plan.md#release-gates); this plan gives the concrete tests.
 
 The entry point is [confirm_ja_v6_200m.py](../../../scripts/ja/benchmarks/confirm_ja_v6_200m.py), and everything the plan fixes is a constant in [ja_v6_200m_confirm.py](../../../src/vimeml/benchmarks/ja_v6_200m_confirm.py). Search, merging and scoring are those of the [20M confirmation](confirmation-ja-gen-plan.md) (`kana_gen_ja.evaluate_arm`, constants from `ja_gen_confirm`).

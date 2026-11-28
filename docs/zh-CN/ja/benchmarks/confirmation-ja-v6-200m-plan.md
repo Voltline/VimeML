@@ -2,6 +2,8 @@
 
 [English version](../../../ja/benchmarks/confirmation-ja-v6-200m-plan.md)
 
+> 已于 2026-11-28 执行（run-01），判定通过：H1 +26（p 0.00095），守门满足，H2 +8（p 0.15）不通过；200M 作为 `vimeml-ja-v6-200m` 用于桌面端。结果见[确认报告](../reports/ja-v6-200m-confirmation-20261128/report.md)。
+
 2026-11-28 起草。本计划和执行代码提交后才算注册；提交之前，200M 不在 `ime-kana-ja-v1` 和 `ime-kana-ja-colloq-v1` 的 test 上运行。发布门槛的原则见 [v6 发布范围](../release-ja-v6-plan.md#发布门槛)，本计划给出具体的检验。
 
 执行入口是 [confirm_ja_v6_200m.py](../../../../scripts/ja/benchmarks/confirm_ja_v6_200m.py)，所有固定项都写在 [ja_v6_200m_confirm.py](../../../../src/vimeml/benchmarks/ja_v6_200m_confirm.py) 中。搜索、合并和评分与 [20M 确认](confirmation-ja-gen-plan.md)相同（`kana_gen_ja.evaluate_arm`，常量取自 `ja_gen_confirm`）。

@@ -17,7 +17,7 @@ Every v6 model **generates text directly from a kana reading**: type kana and th
 | Release | Target | Parameters | Source | Status |
 | --- | --- | ---: | --- | --- |
 | `vimeml-ja-v6-20m` | phone | 20,036,736 | `colloq-c40`: `kd-cont` (distilled from the 200M) plus colloquial post-training ([3.4 report](reports/ja-gen-stage3-seeds-20261128/report.md)), checkpoint `19b04ddf…` | Test confirmation passed 2026-11-28: kana test lenient Top-1 88.00% against 85.00% for the V4.2 deployment ([report](reports/ja-gen-confirmation-20261128/report.md)); Mac and devices passed 2026-11-28 ([report](reports/mac-20261128/ja-v6-20m.md): displayed top 1 124/125, 13 Pro reranking 95/95 keys within 60 ms); awaiting the Vime merge and the Hugging Face release |
-| `vimeml-ja-v6-200m` | desktop | 193,625,088 | 2.2 joint reading pretraining, reranked by its own scores, checkpoint `47721ddd…` | Development evaluation: kana lenient Top-1 89.33, colloquial 89.67, Standard reranking 517 ([report](reports/ja-gen-stage2-200m-20261128/report.md)); release after a test confirmation and a desktop latency test |
+| `vimeml-ja-v6-200m` | desktop | 193,625,088 | 2.2 joint reading pretraining, reranked by its own scores, checkpoint `47721ddd…` | Test confirmation passed 2026-11-28: kana test lenient Top-1 89.33% against 85.00% for the V4.2 deployment and 88.00% for v6-20m ([report](reports/ja-v6-200m-confirmation-20261128/report.md)); release after a desktop latency test |
 
 - **20M** is the phone model and replaces V4.2: Core ML INT8, batched KV v4, beam search bucketed by reading position. The phone loads one model.
 - **200M** is the desktop model: no phone constraints, no Mac INT8 test, only FP32/FP16 accuracy and desktop latency with PyTorch on Windows, as for the Chinese v2 desktop models.
@@ -49,6 +49,5 @@ Principles below. Numbers and tests go into each model's confirmation plan, comm
 
 ## Open items
 
-- `vimeml-ja-v6-200m` [test confirmation](benchmarks/confirmation-ja-v6-200m-plan.md): registered 2026-11-28, not yet run.
 - `vimeml-ja-v6-200m` FP32 desktop bundle and Windows PyTorch desktop latency.
 - `vimeml-ja-v6-20m`: Vime branch merge; Hugging Face `20m/`.
