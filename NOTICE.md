@@ -2,13 +2,13 @@
 
 ## Project and models
 
-Original VimeML code and published V1/V2.1/V4.2, vimeml-tiny-zh-v1 and vimeml-zh-v2 weights, tokenizers, Core ML packages and the vimeml-zh-v2 pinyin reading dictionary use GPL-3.0-or-later with an additional permission under GPLv3 section 7 for conveyance through application distribution services such as the App Store. The License is in [LICENSE](LICENSE); the copyright notice, additional permission and the source form of model weights are defined in [LICENSE-EXCEPTION](LICENSE-EXCEPTION). Until 2026-10-22 the project used GPL-2.0-only; copies received under those terms keep them.
+Original VimeML code and published V1/V2.1/V4.2, vimeml-tiny-zh-v1, vimeml-zh-v2 and vimeml-ja-v6 weights, tokenizers, Core ML packages and the vimeml-zh-v2 pinyin reading dictionary use GPL-3.0-or-later with an additional permission under GPLv3 section 7 for conveyance through application distribution services such as the App Store. The License is in [LICENSE](LICENSE); the copyright notice, additional permission and the source form of model weights are defined in [LICENSE-EXCEPTION](LICENSE-EXCEPTION). Until 2026-10-22 the project used GPL-2.0-only; copies received under those terms keep them.
 
 V4.2 was trained in part on RealPersonaChat and Multi-Relational Multi-Party Chat Corpus dialogue text (CC BY-SA 4.0, nu-dialogue). Its model card attributes both sources. GPLv3 is a Creative Commons designated compatible license for BY-SA 4.0 adaptations, so V4.2 releases keep that attribution with the GPLv3 terms. A dataset's source license is independent of the project license. This repository does not redistribute the private training corpora or benchmark text.
 
 ## Attribution for deployed models
 
-Applications that bundle V2.1, V4.2, vimeml-tiny-zh-v1 or vimeml-zh-v2-20m must show the model license and the following attribution; the Vime client shows it under About Vime → Open Source Licenses.
+Applications that bundle V2.1, V4.2, vimeml-tiny-zh-v1, vimeml-zh-v2-20m or vimeml-ja-v6-20m must show the model license and the following attribution; the Vime client shows it under About Vime → Open Source Licenses.
 
 | Model | Training sources and terms |
 | --- | --- |
@@ -16,6 +16,7 @@ Applications that bundle V2.1, V4.2, vimeml-tiny-zh-v1 or vimeml-zh-v2-20m must 
 | V4.2 | The V2.1 sources, plus RealPersonaChat and Multi-Relational Multi-Party Chat Corpus (nu-dialogue), CC BY-SA 4.0 |
 | vimeml-tiny-zh-v1 | FineWeb2 `cmn_Hani` (Hugging Face; derived from Common Crawl), ODC-By 1.0 and Common Crawl Terms of Use; LCCC-base (thu-coai; Wang et al., *A Large-Scale Chinese Short-Text Conversation Dataset*, NLPCC 2020), MIT, with a README disclaimer that the dataset and pretrained dialogue models are for research purposes |
 | vimeml-zh-v2-20m | The vimeml-tiny-zh-v1 sources, plus colloquial post-training dialogue: Douban Conversation Corpus (Wu et al., ACL 2017), no license stated, citation requested; MMChat (Zheng et al., LREC 2022), Weibo dialogues, non-commercial use per its dataset card; Baidu Tieba Sun Xiaochuan Comments Dataset (Zheng and zyw, 2025), CC BY-NC 4.0 in the dataset card body (CC BY 4.0 in its metadata). The v2 Hugging Face repository's `NOTICE.md` gives the full attribution |
+| vimeml-ja-v6-20m | The V4.2 sources, plus FineWeb2 `jpn_Jpan` (Hugging Face; derived from Common Crawl), ODC-By 1.0 and Common Crawl Terms of Use, as colloquial post-training text and through distillation from vimeml-ja-v6-200m; readings from unidic-lite (UniDic, BSD 3-Clause / GPL / LGPL) and SudachiDict (Apache-2.0). The v6 Hugging Face repository's `NOTICE.md` gives the full attribution |
 
 Evaluation-only sources in the table below do not enter model weights.
 
