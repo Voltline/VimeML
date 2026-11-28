@@ -6,10 +6,10 @@
 
 **当前状态（2026-11-24）**
 
-- **中文**：`vimeml-zh-v2-20m`（`colloq-c40`）已发布在 [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2)：test 精确 Top-1 公开拼音 51.4%、口语拼音 42.3%，线上 v1 路径为 31.0%。Vime 默认用它做重排和联想，整句生成放在开发开关后面；vimeml-tiny-zh-v1 继续发布，作为回退。
+- **中文**：`vimeml-zh-v2-20m`（`colloq-c40`）已发布在 [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2)：test 精确 Top-1 公开拼音 51.4%、口语拼音 42.3%，线上 v1 路径为 31.0%。Vime 默认用它做重排和联想，整句生成放在开发开关后面；vimeml-tiny-zh-v1 仍在 Hugging Face 上发布，但 Vime 不再用它回退。
   - `vimeml-zh-v2-200m`（桌面）2026-11-23 test 确认通过：公开拼音 54.7%，Standard 重排 95.2%；同日发布到 v2 仓库的 `200m/`。
   - `vimeml-zh-v2-800m`（桌面）：第二版架构（arch2）在开发集上取代第一版（重打分 Top-1 65.9% 对 65.3%，Standard 持平，联想 Top-3 0.360 对 0.339）。2026-11-24 test 确认通过：63.3%，200M 为 54.7%（p 5e-5），全拼 88.7%，Standard 重排 95.3%（[报告](zh/reports/zh-v2-800m-confirmation-20261124/report.md)）；同日发布到 v2 仓库的 `800m/`。
-- **日文**：当前部署 V4.2 第 20 轮 / INT8 block32，替换了 V2.1 extend5 step40000，V1 保留作基线。V4.4 测出 seed 噪声带；V4.5 蒸馏已撤下。日文线按[假名 → 文字生成路线](ja/training/training-ja-gen-plan.md)恢复：一个 20M 模型同时生成、重排和预测，Vime 把它的候选与 AzooKey 的合并。总体取舍见[V2系列总结](ja/reports/v2-summary.md)。
+- **日文**：`vimeml-ja-v6-20m`（`colloq-c40`）已发布在 [Voltline/vimeml-ja-v6](https://huggingface.co/Voltline/vimeml-ja-v6)，在 Vime 中替换 V4.2，没有回退模型；`vimeml-ja-v6-200m` 是桌面模型。上一部署版本是 V4.2 第 20 轮 / INT8 block32，它替换了 V2.1 extend5 step40000，V1 保留作基线。V4.4 测出 seed 噪声带；V4.5 蒸馏已撤下。日文线按[假名 → 文字生成路线](ja/training/training-ja-gen-plan.md)恢复：一个 20M 模型同时生成、重排和预测，Vime 把它的候选与 AzooKey 的合并。总体取舍见[V2系列总结](ja/reports/v2-summary.md)。
 
 ## 中文线
 

@@ -6,10 +6,10 @@ Primary documents are English; [Chinese documentation](zh-CN/index.md) mirrors t
 
 **Current status (2026-11-24).**
 
-- **Chinese.** `vimeml-zh-v2-20m` (`colloq-c40`) is released in [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2): test Top-1 51.4% on public pinyin and 42.3% on colloquial pinyin, against 31.0% for the shipped v1 path. In the Vime client it reranks and predicts by default; sentence generation is behind a development switch. vimeml-tiny-zh-v1 stays released as the fallback.
+- **Chinese.** `vimeml-zh-v2-20m` (`colloq-c40`) is released in [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2): test Top-1 51.4% on public pinyin and 42.3% on colloquial pinyin, against 31.0% for the shipped v1 path. In the Vime client it reranks and predicts by default; sentence generation is behind a development switch. vimeml-tiny-zh-v1 stays published on Hugging Face but is not a fallback in Vime.
   - `vimeml-zh-v2-200m` (desktop) passed its test confirmation on 2026-11-23: public pinyin 54.7%, Standard rerank 95.2%; released the same day in `200m/` of the v2 repository.
   - `vimeml-zh-v2-800m` (desktop): the second architecture (arch2) replaced the first on development (rescored Top-1 65.9% vs 65.3%, Standard level, prediction Top-3 0.360 vs 0.339). Confirmed on test 2026-11-24: 63.3% against the 200M's 54.7% (p 5e-5), full pinyin 88.7%, Standard rerank 95.3% ([report](zh/reports/zh-v2-800m-confirmation-20261124/report.md)); released the same day in `800m/` of the v2 repository.
-- **Japanese.** V4.2 epoch 20 / INT8 block-32 is deployed; it replaced V2.1 `extend5` step 40,000, and V1 is the baseline. V4.4 measured the seed noise band; V4.5 distillation was withdrawn. The line resumes with [kana → text generation](ja/training/training-ja-gen-plan.md): one 20M model generates, reranks and predicts, and Vime merges its candidates with AzooKey's.
+- **Japanese.** `vimeml-ja-v6-20m` (`colloq-c40`) is released in [Voltline/vimeml-ja-v6](https://huggingface.co/Voltline/vimeml-ja-v6) and replaces V4.2 in Vime, with no fallback model; `vimeml-ja-v6-200m` is the desktop model. V4.2 epoch 20 / INT8 block-32 was the previous deployment; it replaced V2.1 `extend5` step 40,000, and V1 is the baseline. V4.4 measured the seed noise band; V4.5 distillation was withdrawn. The line resumes with [kana → text generation](ja/training/training-ja-gen-plan.md): one 20M model generates, reranks and predicts, and Vime merges its candidates with AzooKey's.
 
 ## Model, data, and runtime
 

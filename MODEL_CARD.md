@@ -2,7 +2,7 @@
 
 ## Model identity and availability
 
-VimeML is a family of compact decoder-only language models for the Vime input method. This card covers the Japanese models in detail; the Chinese models are summarized in [Chinese models](#chinese-models), and each Hugging Face repository has its own full card. Public Japanese releases are [V1](https://huggingface.co/Voltline/vimeml-tiny-ja-v1), [V2.1](https://huggingface.co/Voltline/vimeml-tiny-ja-v2.1) and the research release [V4.2](https://huggingface.co/Voltline/vimeml-tiny-ja-v4.2). V2.0, V3 A, V3 B, V4-B, V4.1, V4.3 and V5 are experiment checkpoints. V4.2 is the deployed model; V2.1 is the previous deployment.
+VimeML is a family of compact decoder-only language models for the Vime input method. This card covers the Japanese models in detail; the Chinese models are summarized in [Chinese models](#chinese-models), and each Hugging Face repository has its own full card. Public Japanese releases are [V1](https://huggingface.co/Voltline/vimeml-tiny-ja-v1), [V2.1](https://huggingface.co/Voltline/vimeml-tiny-ja-v2.1) and the research release [V4.2](https://huggingface.co/Voltline/vimeml-tiny-ja-v4.2). V2.0, V3 A, V3 B, V4-B, V4.1, V4.3 and V5 are experiment checkpoints. V4.2 was the deployed model until [vimeml-ja-v6-20m](https://huggingface.co/Voltline/vimeml-ja-v6) (kana-to-text generation and AzooKey rerank, with its own card) replaced it in Vime, with no fallback model; V2.1 is an earlier deployment.
 
 | Architecture | V1 | V2 / V2.1 / V3 experiments | V4 family (V4-B / V4.1 / V4.2) |
 | --- | --- | --- | --- |
@@ -15,7 +15,7 @@ VimeML is a family of compact decoder-only language models for the Vime input me
 | Output weights | Tied token embedding and LM head | Tied token embedding and LM head | Tied token embedding and LM head |
 | Dropout | 0 | 0 | 0 |
 
-V2 and V4 use bias-free linear layers. All families use SentencePiece Unigram with byte fallback and PAD/UNK/BOS/EOS IDs 0/1/2/3. V2 disables `add_dummy_prefix`; token IDs differ from V1. The V4 8K tokenizer reserves IDs 4–6 for conversion markers, which V4.2 does not use and generation excludes. Matching model, tokenizer, and manifests form a single artifact identity. The deployed client runtime is stateless; KV-cache Core ML graphs exist for V2.1 and V4.2 as validated research exports.
+V2 and V4 use bias-free linear layers. All families use SentencePiece Unigram with byte fallback and PAD/UNK/BOS/EOS IDs 0/1/2/3. V2 disables `add_dummy_prefix`; token IDs differ from V1. The V4 8K tokenizer reserves IDs 4–6 for conversion markers, which V4.2 does not use and generation excludes. Matching model, tokenizer, and manifests form a single artifact identity. The V4.2 client runtime was stateless; KV-cache Core ML graphs exist for V2.1 and V4.2 as validated research exports.
 
 ## Intended use
 
@@ -41,7 +41,7 @@ The [README table](README.md#evaluation-summary) reports historical fixed-pool r
 
 Standard Japanese IME development results are V2.1 505/728, V3 A 508/728, and selected V3 B 507/728. The originally held-out 725-case split has already been consumed and is now a fixed reference set. Scores are 535/725, 546/725, and 533/725. The corresponding historical 500-case regression scores are 374, 368, and 364. These small differences show no stable V3 deployment advantage.
 
-V4.2 scores 523/728 on Standard development, 541/725 on the fixed reference (registered before scoring, run once), 370/500 on legacy regression, 139/200 on AJIMEE and 123/137 on historical development. Against V2.1 the reference difference is +6 (40 improvements, 34 regressions, p=0.56). Most Top-1 flips are notation variants of the same word; AJIMEE losses are mainly encyclopedic homophone errors. V4.2 is not a demonstrated accuracy improvement over V2.1: on the preregistered Standard v2 blind it is +22/729 (author-cluster p = 0.0508, not confirmed) and on the written-text homophone challenge −12/619 (not significant). It is nonetheless the deployed model. [Reference and regression analysis (Chinese)](docs/zh-CN/ja/reports/v42-20261020/reference-regressions.md).
+V4.2 scores 523/728 on Standard development, 541/725 on the fixed reference (registered before scoring, run once), 370/500 on legacy regression, 139/200 on AJIMEE and 123/137 on historical development. Against V2.1 the reference difference is +6 (40 improvements, 34 regressions, p=0.56). Most Top-1 flips are notation variants of the same word; AJIMEE losses are mainly encyclopedic homophone errors. V4.2 is not a demonstrated accuracy improvement over V2.1: on the preregistered Standard v2 blind it is +22/729 (author-cluster p = 0.0508, not confirmed) and on the written-text homophone challenge −12/619 (not significant). It was nonetheless deployed until v6-20m. [Reference and regression analysis (Chinese)](docs/zh-CN/ja/reports/v42-20261020/reference-regressions.md).
 
 Standard labels were reviewed by AI before initial candidate/model scoring; they are not native-speaker gold. Historical draft labels and the exposed reference set have separate roles. Case-level paired statistics are exploratory and do not account fully for author/user correlation, multiple comparisons, or development-based checkpoint selection. [Evaluation methodology](docs/ja/evaluation.md) describes denominators and fallback behavior.
 
@@ -51,16 +51,16 @@ The V2.1 package uses symmetric INT8 block-32 weight compression with FP32 compu
 
 Strict logits alignment fails after quantization: maximum absolute error 1.00949144, with mean absolute error 0.108517 at T=128. Uncompressed conversion passes the recorded tolerance. Small-set accuracy is unchanged, but distributions and rankings can still differ. The selected package remains an accepted deployment tradeoff supported by fixed-pool and limited-device measurements. It is unresolved whether the quantization failure is inherent to model size or architecture. [Quantization review](docs/ja/reports/mac-20261008/v21-quantization-review.md) retains the failure evidence.
 
-The deployed V4.2 package uses the same INT8 recipe: 17.16 MB, output `float32[1,T,8192]`. Uncompressed conversion passes (maximum error 5.2e-5); INT8 fails strict alignment with maximum error 0.477 and mean 0.0495 at T=128, while Top-1 changes by at most one case per track. On an iPhone 16 Pro Max XCTest host, V4.2 INT8 runs 0.16–0.35 ms slower per `predict` call, has lower rerank p95 (120.9 vs 136.8 ms) and a 5.6 MB lower footprint peak than V2.1 INT8. Keyboard-extension memory and typing latency were not measured. [V4.2 Core ML report](docs/ja/reports/mac-20261020/v42-coreml.md).
+The V4.2 package (deployed before v6-20m) uses the same INT8 recipe: 17.16 MB, output `float32[1,T,8192]`. Uncompressed conversion passes (maximum error 5.2e-5); INT8 fails strict alignment with maximum error 0.477 and mean 0.0495 at T=128, while Top-1 changes by at most one case per track. On an iPhone 16 Pro Max XCTest host, V4.2 INT8 runs 0.16–0.35 ms slower per `predict` call, has lower rerank p95 (120.9 vs 136.8 ms) and a 5.6 MB lower footprint peak than V2.1 INT8. Keyboard-extension memory and typing latency were not measured. [V4.2 Core ML report](docs/ja/reports/mac-20261020/v42-coreml.md).
 
 ## Chinese models
 
 | Model | Parameters | Role | Release |
 | --- | ---: | --- | --- |
-| vimeml-tiny-zh-v1 | 20,036,736 | Reranks librime (rime-ice) pinyin candidates and predicts; Vime fallback | [Voltline/vimeml-tiny-zh-v1](https://huggingface.co/Voltline/vimeml-tiny-zh-v1) |
+| vimeml-tiny-zh-v1 | 20,036,736 | Reranks librime (rime-ice) pinyin candidates and predicts; replaced by vimeml-zh-v2-20m in Vime | [Voltline/vimeml-tiny-zh-v1](https://huggingface.co/Voltline/vimeml-tiny-zh-v1) |
 | vimeml-zh-v2-20m | 20,036,736 | Pinyin-to-sentence generation, Rime rerank and prediction in one model; iPhone | [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2) `20m/` |
 | vimeml-zh-v2-200m | 193,625,088 | The same three tasks on desktop (PyTorch); public pinyin test 54.7%, Standard rerank 95.2% | [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2) `200m/` |
-| vimeml-zh-v2-800m | ~780M | Desktop; in training | Added after its confirmation |
+| vimeml-zh-v2-800m | 776,524,928 | The same three tasks on desktop, most accurate; public pinyin test 63.3%, Standard rerank 95.3% | [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2) `800m/` |
 
 Both 20M models share one shape: 12,288-piece SentencePiece Unigram tokenizer, d384, nine layers, six heads, SwiGLU 960, RMSNorm, learned positions, tied head, context 128. v1 was trained from random weights on FineWeb2 `cmn_Hani` and LCCC. v2-20m continues from v1 through pinyin-task training, token-level distillation from the 200M, and colloquial post-training. v2 generation runs a beam search restricted by a reading dictionary (16 hypotheses per key position), then reranks the top 10 with the model's own LM score (`gen + 1.6 × lm`).
 

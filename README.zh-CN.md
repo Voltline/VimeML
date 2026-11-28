@@ -16,9 +16,9 @@
 | **vimeml-zh-v2-20m** | 中文 | 20,036,736 | iPhone：拼音生成、Rime 重排、联想（Core ML INT8） | [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2) `20m/` |
 | **vimeml-zh-v2-200m** | 中文 | 193,625,088 | 桌面（PyTorch、GPU）：同样三项任务 | [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2) `200m/` |
 | **vimeml-zh-v2-800m** | 中文 | 776,524,928 | 桌面（PyTorch、GPU）：同样三项任务，准确率最高 | [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2) `800m/` |
-| vimeml-tiny-zh-v1 | 中文 | 20,036,736 | iPhone：Rime 重排与联想；v2 的回退 | [Voltline/vimeml-tiny-zh-v1](https://huggingface.co/Voltline/vimeml-tiny-zh-v1) |
+| vimeml-tiny-zh-v1 | 中文 | 20,036,736 | iPhone：Rime 重排与联想；Vime 中已由 v2-20m 取代（不作回退） | [Voltline/vimeml-tiny-zh-v1](https://huggingface.co/Voltline/vimeml-tiny-zh-v1) |
 | **vimeml-ja-v6-20m** | 日文 | 20,036,736 | iPhone：假名生成与 AzooKey 重排（Core ML INT8） | [Voltline/vimeml-ja-v6](https://huggingface.co/Voltline/vimeml-ja-v6) `20m/` |
-| V4.2 | 日文 | 15,070,848 | iPhone：AzooKey 重排；v6-20m 接入前为部署版本，之后作回退 | [Voltline/vimeml-tiny-ja-v4.2](https://huggingface.co/Voltline/vimeml-tiny-ja-v4.2) |
+| V4.2 | 日文 | 15,070,848 | iPhone：AzooKey 重排；Vime 中已由 v6-20m 取代（不作回退） | [Voltline/vimeml-tiny-ja-v4.2](https://huggingface.co/Voltline/vimeml-tiny-ja-v4.2) |
 | V2.1 | 日文 | 12,537,920 | 上一部署版本 | [Voltline/vimeml-tiny-ja-v2.1](https://huggingface.co/Voltline/vimeml-tiny-ja-v2.1) |
 | V1 | 日文 | 7,386,624 | 基线 | [Voltline/vimeml-tiny-ja-v1](https://huggingface.co/Voltline/vimeml-tiny-ja-v1) |
 
@@ -72,14 +72,14 @@ Standard blind 全拼 Rime 候选重排：v2-20m 94.3%，v1 93.8%（净 +7，p 0
 
 | 模型 | 目标 | 状态 |
 | --- | --- | --- |
-| `vimeml-ja-v6-20m` | iPhone，Core ML INT8 批量 KV | 2026-11-28 发布；在 Vime 中替换 V4.2 |
+| `vimeml-ja-v6-20m` | iPhone，Core ML INT8 批量 KV | 2026-11-28 发布；在 Vime 中替换 V4.2，没有回退模型 |
 | `vimeml-ja-v6-200m` | 桌面，PyTorch | 2026-11-28 test 确认通过；桌面延迟已测；下一步 Hugging Face `200m/` |
 
 同一个模型从假名读音生成候选（受限 beam 16，前 10），与 AzooKey 前 20 合并，按 `gen_score + 1.6 × lm_score` 排序。在 `ime-kana-ja-v1` test 上（600 条，按预注册计划只打开一次），宽松 Top-1 v6-20m 为 88.00%，v6-200m 为 89.33%，V4.2 重排为 85.00%（p 分别为 0.0024 和 0.00095）；两个 v6 模型之间没有显著差别。iPhone 13 Pro 上每次按键的 AzooKey 重排列表都在 60 ms 内（p50 24.8 ms）；笔记本 GPU 上（CUDA graph + FP16）200M 完整流程 p50/p95 为 115/280 ms（[桌面延迟](docs/zh-CN/ja/reports/ja-v6-desktop-latency-20261128/report.md)）。详见[发布范围](docs/zh-CN/ja/release-ja-v6-plan.md)、[20M 确认](docs/zh-CN/ja/reports/ja-gen-confirmation-20261128/report.md)、[200M 确认](docs/zh-CN/ja/reports/ja-v6-200m-confirmation-20261128/report.md)、[Mac 与真机](docs/zh-CN/ja/reports/mac-20261128/ja-v6-20m.md)。
 
 ### V4.2
 
-Vime 切换到 v6-20m 之前的部署版本是 V4.2 第 20 轮：INT8 block32 权重、FP32 计算、Core ML CPU_ONLY、iOS 18，包体 17.16 MB，替换了 V2.1 extend5 step40000。
+v6-20m 之前的部署版本是 V4.2 第 20 轮：INT8 block32 权重、FP32 计算、Core ML CPU_ONLY、iOS 18，包体 17.16 MB，替换了 V2.1 extend5 step40000。
 
 固定 AzooKey 候选池上的精确 Top-1（Standard 标签经 AI 审核）：
 
@@ -87,7 +87,7 @@ Vime 切换到 v6-20m 之前的部署版本是 V4.2 第 20 轮：INT8 block32 �
 | --- | ---: | ---: | ---: | ---: |
 | V2.1 FP32 | 505 | 535 | 374 | 144 |
 | V4.2 FP32 | **523** | 541 | 370 | 139 |
-| V4.2 INT8（部署） | 522 | — | 371 | 139 |
+| V4.2 INT8（原部署） | 522 | — | 371 | 139 |
 | V5 第 30 轮 | 514 | — | 365 | **145** |
 
 V4.2 与 V2.1 差异不显著：预注册的 Standard v2 blind 上 598/729 对 576（作者簇 p = 0.0508，差一点达到阈值）。V3、V4-B、V4.1、V4.3、V5 和 WSD 实验均已完成，没有替换 V4.2；V5 验证 BPC 降 0.10，IME Top-1 不变。V4.4 测出 seed 噪声带（Standard 501–523），四 seed 集成在 blind 上达到 619。
