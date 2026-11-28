@@ -17,7 +17,7 @@ v6 的模型都能直接**从假名读音生成文本**：输入假名，模型�
 | 发布名称 | 端 | 参数 | 来源 | 状态 |
 | --- | --- | ---: | --- | --- |
 | `vimeml-ja-v6-20m` | 手机 | 20,036,736 | `colloq-c40`：200M 蒸馏的 `kd-cont` 再做口语后训练（[3.4 报告](reports/ja-gen-stage3-seeds-20261128/report.md)），checkpoint `19b04ddf…` | 2026-11-28 test 确认通过：kana test 宽松 Top-1 88.00%，V4.2 部署方式 85.00%（[报告](reports/ja-gen-confirmation-20261128/report.md)）；Mac 与真机 2026-11-28 通过（[报告](reports/mac-20261128/ja-v6-20m.md)：显示 top 1 124/125，13 Pro 重排逐键 95/95 在 60 ms 内）；Hugging Face `20m/` 2026-11-28 已发布（revision `eeac31b9`）；待 Vime 合入 |
-| `vimeml-ja-v6-200m` | 桌面 | 193,625,088 | 2.2 联合读音预训练，用自己的分数重打分，checkpoint `47721ddd…` | 2026-11-28 test 确认通过：kana test 宽松 Top-1 89.33%，V4.2 部署方式 85.00%，v6-20m 88.00%（[报告](reports/ja-v6-200m-confirmation-20261128/report.md)）；2026-11-28 测完桌面延迟，graph FP16 完整流程 p50/p95 115/280 ms，FP16 与 FP32 显示 top 1 在 600/600 条上相同（[报告](reports/ja-v6-desktop-latency-20261128/report.md)）；下一步 Hugging Face `200m/` |
+| `vimeml-ja-v6-200m` | 桌面 | 193,625,088 | 2.2 联合读音预训练，用自己的分数重打分，checkpoint `47721ddd…` | 2026-11-28 test 确认通过：kana test 宽松 Top-1 89.33%，V4.2 部署方式 85.00%，v6-20m 88.00%（[报告](reports/ja-v6-200m-confirmation-20261128/report.md)）；2026-11-28 测完桌面延迟，graph FP16 完整流程 p50/p95 115/280 ms，FP16 与 FP32 显示 top 1 在 600/600 条上相同（[报告](reports/ja-v6-desktop-latency-20261128/report.md)）；Hugging Face `200m/` 2026-11-28 已发布（revision `fb554807`） |
 
 - **20M** 是手机端模型，替换 V4.2：Core ML INT8、批量 KV v4、按读音位置分桶的束搜索。手机上只加载一个模型。
 - **200M** 是桌面端模型，不考虑手机，不做 Mac INT8 测试，只测 FP32/FP16 精度和 Windows PyTorch 上的桌面延迟，与中文 v2 的桌面模型相同。
@@ -49,5 +49,4 @@ v6 的模型都能直接**从假名读音生成文本**：输入假名，模型�
 
 ## 未决事项
 
-- `vimeml-ja-v6-200m`：Hugging Face `200m/`。
 - `vimeml-ja-v6-20m`：Vime 分支合入。

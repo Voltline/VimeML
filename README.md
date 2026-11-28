@@ -73,7 +73,7 @@ The preregistered confirmation against Rime passed (+329/−19, p = 3.6e-74). Re
 | Model | Target | Status |
 | --- | --- | --- |
 | `vimeml-ja-v6-20m` | iPhone, Core ML INT8 batched KV | Released 2026-11-28; replaces V4.2 in Vime, with no fallback model |
-| `vimeml-ja-v6-200m` | Desktop, PyTorch | Test-confirmed 2026-11-28; desktop latency measured; Hugging Face `200m/` next |
+| `vimeml-ja-v6-200m` | Desktop, PyTorch | Released 2026-11-28 in Hugging Face `200m/` (revision `fb554807`) |
 
 One model generates candidates from the kana reading (constrained beam 16, top 10), merges them with AzooKey's top 20 and orders the list by `gen_score + 1.6 × lm_score`. On the `ime-kana-ja-v1` test (600 items, opened once under a preregistered plan) lenient Top-1 is 88.00% for v6-20m and 89.33% for v6-200m, against 85.00% for V4.2 reranking (p 0.0024 and 0.00095); the two v6 models do not differ significantly. On iPhone 13 Pro the reranked AzooKey list is within 60 ms on every keystroke (p50 24.8 ms); on a laptop GPU (CUDA graphs, FP16) the 200M's full flow takes 115/280 ms p50/p95 ([desktop latency](docs/ja/reports/ja-v6-desktop-latency-20261128/report.md)). Details: [release scope](docs/ja/release-ja-v6-plan.md), [20M confirmation](docs/ja/reports/ja-gen-confirmation-20261128/report.md), [200M confirmation](docs/ja/reports/ja-v6-200m-confirmation-20261128/report.md), [Mac and devices](docs/ja/reports/mac-20261128/ja-v6-20m.md).
 

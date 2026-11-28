@@ -54,4 +54,4 @@ Full flow by answer length, graph FP16:
 ## Release
 
 - Gate 4 is met: `vimeml-ja-v6-200m` has its Windows PyTorch desktop latency. The desktop configuration is CUDA graphs in FP16.
-- Next: Hugging Face `200m/` in `Voltline/vimeml-ja-v6` (FP32 bundle and evaluation summary).
+- Released the same day in `200m/` of `Voltline/vimeml-ja-v6` (FP32 bundle and evaluation summary, revision `fb554807`).

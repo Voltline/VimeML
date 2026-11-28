@@ -54,4 +54,4 @@
 ## 发布
 
 - 第 4 项门槛满足：`vimeml-ja-v6-200m` 已有 Windows PyTorch 桌面延迟。桌面配置为 CUDA graph + FP16。
-- 下一步：Hugging Face `Voltline/vimeml-ja-v6` 的 `200m/`（FP32 推理包和评测汇总）。
+- 同日发布到 `Voltline/vimeml-ja-v6` 的 `200m/`（FP32 推理包和评测汇总，revision `fb554807`）。

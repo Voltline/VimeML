@@ -17,7 +17,7 @@ Every v6 model **generates text directly from a kana reading**: type kana and th
 | Release | Target | Parameters | Source | Status |
 | --- | --- | ---: | --- | --- |
 | `vimeml-ja-v6-20m` | phone | 20,036,736 | `colloq-c40`: `kd-cont` (distilled from the 200M) plus colloquial post-training ([3.4 report](reports/ja-gen-stage3-seeds-20261128/report.md)), checkpoint `19b04ddf…` | Test confirmation passed 2026-11-28: kana test lenient Top-1 88.00% against 85.00% for the V4.2 deployment ([report](reports/ja-gen-confirmation-20261128/report.md)); Mac and devices passed 2026-11-28 ([report](reports/mac-20261128/ja-v6-20m.md): displayed top 1 124/125, 13 Pro reranking 95/95 keys within 60 ms); Hugging Face `20m/` released 2026-11-28 (revision `eeac31b9`); Vime merge pending |
-| `vimeml-ja-v6-200m` | desktop | 193,625,088 | 2.2 joint reading pretraining, reranked by its own scores, checkpoint `47721ddd…` | Test confirmation passed 2026-11-28: kana test lenient Top-1 89.33% against 85.00% for the V4.2 deployment and 88.00% for v6-20m ([report](reports/ja-v6-200m-confirmation-20261128/report.md)); desktop latency measured 2026-11-28, graph FP16 full flow p50/p95 115/280 ms, FP16 and FP32 displayed top 1 equal on 600/600 ([report](reports/ja-v6-desktop-latency-20261128/report.md)); Hugging Face `200m/` next |
+| `vimeml-ja-v6-200m` | desktop | 193,625,088 | 2.2 joint reading pretraining, reranked by its own scores, checkpoint `47721ddd…` | Test confirmation passed 2026-11-28: kana test lenient Top-1 89.33% against 85.00% for the V4.2 deployment and 88.00% for v6-20m ([report](reports/ja-v6-200m-confirmation-20261128/report.md)); desktop latency measured 2026-11-28, graph FP16 full flow p50/p95 115/280 ms, FP16 and FP32 displayed top 1 equal on 600/600 ([report](reports/ja-v6-desktop-latency-20261128/report.md)); Hugging Face `200m/` released 2026-11-28 (revision `fb554807`) |
 
 - **20M** is the phone model and replaces V4.2: Core ML INT8, batched KV v4, beam search bucketed by reading position. The phone loads one model.
 - **200M** is the desktop model: no phone constraints, no Mac INT8 test, only FP32/FP16 accuracy and desktop latency with PyTorch on Windows, as for the Chinese v2 desktop models.
@@ -49,5 +49,4 @@ Principles below. Numbers and tests go into each model's confirmation plan, comm
 
 ## Open items
 
-- `vimeml-ja-v6-200m`: Hugging Face `200m/`.
 - `vimeml-ja-v6-20m`: Vime branch merge.

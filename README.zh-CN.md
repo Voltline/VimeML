@@ -73,7 +73,7 @@ Standard blind 全拼 Rime 候选重排：v2-20m 94.3%，v1 93.8%（净 +7，p 0
 | 模型 | 目标 | 状态 |
 | --- | --- | --- |
 | `vimeml-ja-v6-20m` | iPhone，Core ML INT8 批量 KV | 2026-11-28 发布；在 Vime 中替换 V4.2，没有回退模型 |
-| `vimeml-ja-v6-200m` | 桌面，PyTorch | 2026-11-28 test 确认通过；桌面延迟已测；下一步 Hugging Face `200m/` |
+| `vimeml-ja-v6-200m` | 桌面，PyTorch | 2026-11-28 发布到 Hugging Face `200m/`（revision `fb554807`） |
 
 同一个模型从假名读音生成候选（受限 beam 16，前 10），与 AzooKey 前 20 合并，按 `gen_score + 1.6 × lm_score` 排序。在 `ime-kana-ja-v1` test 上（600 条，按预注册计划只打开一次），宽松 Top-1 v6-20m 为 88.00%，v6-200m 为 89.33%，V4.2 重排为 85.00%（p 分别为 0.0024 和 0.00095）；两个 v6 模型之间没有显著差别。iPhone 13 Pro 上每次按键的 AzooKey 重排列表都在 60 ms 内（p50 24.8 ms）；笔记本 GPU 上（CUDA graph + FP16）200M 完整流程 p50/p95 为 115/280 ms（[桌面延迟](docs/zh-CN/ja/reports/ja-v6-desktop-latency-20261128/report.md)）。详见[发布范围](docs/zh-CN/ja/release-ja-v6-plan.md)、[20M 确认](docs/zh-CN/ja/reports/ja-gen-confirmation-20261128/report.md)、[200M 确认](docs/zh-CN/ja/reports/ja-v6-200m-confirmation-20261128/report.md)、[Mac 与真机](docs/zh-CN/ja/reports/mac-20261128/ja-v6-20m.md)。
 
