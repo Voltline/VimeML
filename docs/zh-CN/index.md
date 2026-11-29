@@ -69,6 +69,7 @@
 | [zh-800m arch2 评测与判定](zh/reports/zh-800m-arch2-eval-20261123/report.md) | 2026-11-23，只用开发集：拼音重打分 Top-1 65.9%，arch1 65.3%（p 0.49）；Standard 94.99% 对 95.40%（净 −6，p 0.29）；arch2 取代 arch1；联想轨道 A Top-3 0.3604 对 0.3394（p 5e-5）；20 个测点 BPC 全部更低 |
 | [vimeml-zh-v2-800m test 确认](zh/reports/zh-v2-800m-confirmation-20261124/report.md) | 2026-11-24 通过：自重打分 Top-1 63.3%，v2-200m 为 54.7%（+429/−134，p 5e-5），全拼 88.7%，全首字母 38.0%；Standard 重排 95.3%，对 v1 净 +22 |
 | [zh-800m 第二版架构（arch2）](zh/training/training-zh-800m-arch2-plan.md) | 正式训练 k = 4，学习率同 arch1（3e-4 → 3e-5，前置检查对照轮定）：d1792/L23、Q 28 × 64 + KV 7 × 64（GQA）、RoPE、QK-norm，7.77 亿参数；多个段落窗口打包进 2048 长的行，段内因果 mask，数据和顺序与 arch1 相同，批量加大到 4 倍（200M 前置检查定，8 倍未试），不用 FP8；先定位瓶颈（通信/主机/计算）再动手；目标一遍 1.5 天以内，质量不低于 arch1 |
+| [zh-800m arch2 1-D 变长提速报告](zh/reports/zh-800m-arch2-speed-20261129/report.md) | 2026-11-29 执行层提速（`train-zh800m-arch2-k4-varlen.toml`）：跨步均分与 `bucket_multiplier = 64`（64.1 h → 48.4 h）基础上引入一维变长 Triton 算子、36 个静态分桶（0 重编译）、可选 `VIMEML_STAGE_DIR` 本地读取暂存与标准检查点双向转换；两里程碑（29,975 步）实测 0.301 s/步（推算纯训练 25.1 h），FP32 web/chat/probe BPC 与未融合基线相差 −0.0013 / +0.0008 / −0.0012 |
 
 ### Core ML 与部署
 

@@ -15,7 +15,7 @@ Pinyin generation is level. On prediction (descriptive) arch2 is significantly b
 
 - Config `configs/zh/train-zh800m-arch2-k4.toml`: d1792, 23 layers, 28 query / 7 KV heads (GQA), RoPE, QK-norm, 776,524,928 parameters, context 512. 8,192 windows per update (4× arch1), learning rate 3e-4 → 3e-5, warmup 500.
 - Same data as arch1: identical `dataset_sha256`, 2,455,478,177 LM examples, 94.33 billion supervised tokens, and identical sample counts for all four pinyin kinds.
-- 299,741 updates, 230,916 s (64.1 h) of training. This run used the code before the speed fix. The fix changes only code, not the recipe, and is handled separately.
+- 299,741 updates, 230,916 s (64.1 h) of training. This run used the code before the speed fix. The fix changes only code, not the recipe, and is handled separately ([speed report](../zh-800m-arch2-speed-20261129/report.md)).
 - The evaluated checkpoint is the preregistered `final.pt`, SHA256 `8af7dab5e134964678de99ac44aa671282683aaac82c0f83100dd10b44f2d58b`. Every evaluation output records it.
 
 ## BPC and pinyin validation (20 milestones, FP32)

@@ -27,6 +27,8 @@ def main():
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--dry-run", action="store_true", help="Verify configuration, code and data identities, then exit")
+    parser.add_argument("--stop-after-milestone", type=int, default=0,
+                        help="Stop cleanly after completing milestone K (1..20) while keeping full-budget schedule")
     args = parser.parse_args()
     config = tomllib.loads(args.config.read_text("utf-8"))
     output, logs = ROOT / config["output_dir"], ROOT / config["log_dir"]
@@ -49,7 +51,7 @@ def main():
     tracking = config.get("tracking", {})
     # Under torchrun only rank 0 reports to W&B; the other ranks just train.
     if not tracking.get("enabled") or os.environ.get("RANK", "0") != "0":
-        print(run(config, args.resume), flush=True)
+        print(run(config, args.resume, stop_after_milestone=args.stop_after_milestone), flush=True)
         return
     import wandb
     from vimeml.training.data import write_json
@@ -71,7 +73,7 @@ def main():
         print(f"W&B online initialization failed ({type(error).__name__}: {error}); logging offline", flush=True)
         cloud = start("offline")
     try:
-        print(run(config, args.resume), flush=True)
+        print(run(config, args.resume, stop_after_milestone=args.stop_after_milestone), flush=True)
     finally:
         cloud.finish()
 

@@ -43,6 +43,7 @@ import copy
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import signal
 import time
@@ -50,7 +51,7 @@ import time
 import numpy as np
 import torch
 
-from vimeml.training.data import file_sha, write_json
+from vimeml.training.data import file_sha, resolve_read_path, write_json
 from vimeml.training.joint_zh13 import SPECIAL
 from vimeml.training.model_zh13 import SHAPES, GPTZh13Config, TinyGPTZh13
 from vimeml.training.train import optimizer_for, learning_rate, atomic_checkpoint, resolve_precision, amp_context
@@ -83,9 +84,16 @@ def read(path):
 class Store:
     def __init__(self, directory, split):
         self.directory, self.split = Path(directory), split
-        self.ids = np.memmap(self.directory / f"{split}.tokens.bin", mode="r", dtype="<u2")
-        self.offsets = np.fromfile(self.directory / f"{split}.offsets.bin", dtype="<u8")
-        self.first = np.fromfile(self.directory / f"{split}.first.bin", dtype="u1")
+        tok_path = resolve_read_path(self.directory / f"{split}.tokens.bin")
+        off_path = resolve_read_path(self.directory / f"{split}.offsets.bin")
+        fst_path = resolve_read_path(self.directory / f"{split}.first.bin")
+        self.ids = np.memmap(tok_path, mode="r", dtype="<u2")
+        if os.environ.get("VIMEML_STAGE_DIR"):
+            self.offsets = np.memmap(off_path, mode="r", dtype="<u8")
+            self.first = np.memmap(fst_path, mode="r", dtype="u1")
+        else:
+            self.offsets = np.fromfile(off_path, dtype="<u8")
+            self.first = np.fromfile(fst_path, dtype="u1")
         if len(self.offsets) != len(self.first) + 1 or int(self.offsets[-1]) != len(self.ids):
             raise ValueError(f"{directory}/{split} storage size mismatch")
 

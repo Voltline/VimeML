@@ -361,12 +361,18 @@ Done, with unit tests (`tests/test_zh800m_arch2.py`, `tests/test_zh_batch_preche
 - Configs: `configs/zh/train-zh800m-arch2-k4.toml` and `-k8.toml` (only the one the precheck picks runs) and the precheck's three 200M configs.
 - Step 0 (`scripts/zh/training/step0_zh800m.py`, `src/vimeml/training/step0_zh800m.py`): `updates` times the trainer's own update loop for a few updates from random weights, either data-parallel or, with `--emulate-world N`, as rank 0's share of an N-rank run in one process (the single-process control); `--profile K` splits K updates on rank 0 into compute, exposed communication, GPU idle and host work (data wait, packing, synchronization calls). `allreduce` measures the FP32 all-reduce bandwidth of the gradient size as one tensor and as 25 MB buckets. The same `updates` command times the arch2 20-update smoke.
 
-Not yet done; each waits for step 0's report, which fixes the execution scope:
+### Speed path (2026-11-29)
 
-- data-parallel balance by tokens (rows are still shared as contiguous blocks);
-- removing the per-update host syncs, CUDA Graphs, communication overlap and GEMM tuning (More speedups 1–4);
-- Core ML export of arch2.
+Implemented after the formal `k = 4` evaluation run (with [tests/test_arch2_varlen.py](../../../tests/test_arch2_varlen.py)):
+
+- Data-parallel rank balance (`Context.share` strided across ranks, commit `8d07317`) and `bucket_multiplier = 64`, cutting full `299,741`-update training from `230,916 s` (`64.1 h`) to `174,175 s` (`48.4 h`).
+- 1-D varlen path (`src/vimeml/training/arch2_varlen.py`, `[runtime] fast_varlen = true`, `configs/zh/train-zh800m-arch2-k4-varlen.toml`): flat 1-D token streams across `36` prewarmed static buckets up to `max_pass_tokens = 81,920` (`compiled_graphs = 36`, zero recompiles), fused `qkv_proj`/`gate_up_proj` with custom autograd Triton ops (`triton_varlen_gqa_op`, `qk_rmsnorm_rope_op`, `rmsnorm_bf16_op`, `swiglu_gate_up_op`), worker-side array collation (`TokenStore.read_array`, `RankShardedPrefetchBatchSampler`, `Worker1DLMCollator`, `Sharded1DPinyinDataset`), optional local read staging (`VIMEML_STAGE_DIR`, parallel `verify_digests`), sync-free loss accumulation with overlapping DDP reduction on the final pass, and bidirectional conversion to standard `TinyGPTZh800mArch2` / `AdamW` checkpoints (`0.301 s` / update measured over `29,975` updates, `90,196 s` / `25.1 h` projected; [speed report](../reports/zh-800m-arch2-speed-20261129/report.md)).
+
+Still unimplemented:
+
+- Core ML export of arch2 (desktop inference uses PyTorch).
 
 ## Deviations
 
-(None yet.)
+1. The formal `2026-11-23` `k = 4` run (`final.pt` `8af7dab5…`, `configs/zh/train-zh800m-arch2-k4.toml`) ran before the execution speedups (`230,916 s`, `64.1 h`); development evaluation and `vimeml-zh-v2-800m` test confirmation used that checkpoint ([evaluation](../reports/zh-800m-arch2-eval-20261123/report.md), [confirmation](../reports/zh-v2-800m-confirmation-20261124/report.md)).
+2. `configs/zh/train-zh800m-arch2-k4-varlen.toml` keeps `bucket_multiplier = 64` (instead of dividing arch1's `64` by `k = 4`) so length bucketing spans `524,288` windows alongside strided rank sharing ([speed report](../reports/zh-800m-arch2-speed-20261129/report.md)).

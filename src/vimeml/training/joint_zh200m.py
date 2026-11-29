@@ -48,7 +48,7 @@ import time
 import numpy as np
 import torch
 
-from vimeml.training.data import SentenceWindowDataset, file_sha, write_json
+from vimeml.training.data import SentenceWindowDataset, file_sha, verify_digests, write_json
 from vimeml.training import model_zh800m, model_zh800m_arch2, zh200m_data, zh800m_data
 from vimeml.training.model_zh200m import SHAPES, GPTZh200mConfig, TinyGPTZh200m
 from vimeml.training.train import (optimizer_for, learning_rate, atomic_checkpoint, rng_state,
@@ -160,10 +160,20 @@ def build_plan(config, root=ROOT, verify_files=True):
     for key in ("learning_rate", "min_learning_rate", "beta1", "beta2", "weight_decay", "grad_clip"):
         if not math.isfinite(s[key]) or s[key] <= 0:
             raise ValueError(f"Invalid training scalar: {key}")
+    if set(config["runtime"]) - {"compile_backbone", "fast_varlen", "max_pass_tokens"}:
+        raise ValueError("Unknown [runtime] keys")
     compiled = config["runtime"]["compile_backbone"]
     if not ((s["device"] == "cuda" and s["precision"] == "bf16" and compiled)
             or (s["device"] == "cpu" and s["precision"] == "fp32" and not compiled and smoke)):
         raise ValueError("Formal training is CUDA/BF16/compiled; only smoke runs are CPU/FP32")
+    fast_varlen = config["runtime"].get("fast_varlen", False)
+    if type(fast_varlen) is not bool:
+        raise ValueError("runtime.fast_varlen must be a boolean")
+    if fast_varlen and (family.stage != "zh-800m-arch2" or s["device"] != "cuda" or s["precision"] != "bf16" or not compiled):
+        raise ValueError("fast_varlen requires zh-800m-arch2 with compiled CUDA/BF16 training")
+    max_pass_tokens = config["runtime"].get("max_pass_tokens", 81920)
+    if type(max_pass_tokens) is not int or max_pass_tokens < 8192 or max_pass_tokens % 4096 != 0:
+        raise ValueError("runtime.max_pass_tokens must be an integer multiple of 4096 >= 8192")
     if (not 0 < s["min_learning_rate"] <= s["learning_rate"] or s["beta1"] >= 1 or s["beta2"] >= 1
             or s["prefix_crop_probability"] != 0.30 or s["lm_microbatch"] > s["lm_batch"]):
         raise ValueError(f"{family.stage} optimizer/crop/microbatch contract mismatch")
@@ -202,9 +212,7 @@ def build_plan(config, root=ROOT, verify_files=True):
                   "windows": request["web"]["window_manifest_sha256"],
                   "code": hashlib.sha256(json.dumps(code, sort_keys=True).encode()).hexdigest()}
     if verify_files:
-        for path, digest in required.items():
-            if file_sha(path) != digest:
-                raise ValueError("Changed training dependency: " + str(path))
+        verify_digests(required)
     s["epochs"] = epochs
     s["updates_per_epoch"] = [math.ceil(r["windows"] / s["lm_batch"]) for r in mix["epochs"]]
     s["windows_per_epoch"] = [r["windows"] for r in mix["epochs"]]
@@ -249,9 +257,7 @@ def add_pinyin(plan, p, root, verify_files):
             for name, digest in stores[kind]["files"].items():
                 required[directory / kind / name] = digest
     if verify_files:
-        for path, digest in required.items():
-            if file_sha(path) != digest:
-                raise ValueError("Changed training dependency: " + str(path))
+        verify_digests(required)
     examples = int(p.get("validation_examples", 4096))
     if examples < 1:
         raise ValueError("Pinyin validation needs a positive size")
@@ -632,8 +638,15 @@ def update_lm(model, optimizer, batches, s, device, precision, ctx=None, net=Non
 
 def checkpoint_payload(model, optimizer, state, config, plan, precision, initialization):
     family = family_of(config)
-    return {"format": family.format, "architecture": family.architecture, "model": model.state_dict(),
-            "model_config": model.configuration(), "optimizer": optimizer.state_dict(),
+    if hasattr(model, "to_unfused_state_dict"):
+        from vimeml.training.arch2_varlen import unfuse_optimizer_state_dict
+        model_state = model.to_unfused_state_dict(cpu=True)
+        opt_state = unfuse_optimizer_state_dict(optimizer.state_dict(), model.config, cpu=True)
+    else:
+        model_state = model.state_dict()
+        opt_state = optimizer.state_dict()
+    return {"format": family.format, "architecture": family.architecture, "model": model_state,
+            "model_config": model.configuration(), "optimizer": opt_state,
             "config": config, "signatures": plan["signatures"], "precision": precision,
             "step": state["step"], "epoch": state["epoch"], "training_state": copy.deepcopy(state),
             "tokenizer_identity": plan["tokenizer_identity"],
@@ -654,14 +667,21 @@ def restore_checkpoint(saved, model, optimizer, config, plan, precision):
         raise ValueError("Resume requires identical config, code, data and precision")
     if saved["step"] != saved["training_state"]["step"] or saved["epoch"] != saved["training_state"]["epoch"]:
         raise ValueError("Checkpoint header and committed state disagree")
-    model.load_state_dict(saved["model"], strict=True)
-    optimizer.load_state_dict(saved["optimizer"])
+    if hasattr(model, "load_from_unfused_state_dict"):
+        from vimeml.training.arch2_varlen import fuse_optimizer_state_dict
+        model.load_from_unfused_state_dict(saved["model"])
+        optimizer.load_state_dict(fuse_optimizer_state_dict(saved["optimizer"], model.config))
+    else:
+        model.load_state_dict(saved["model"], strict=True)
+        optimizer.load_state_dict(saved["optimizer"])
     return copy.deepcopy(saved["training_state"]), saved["rng"], saved["initialization"]
 
 
-def run(config, resume=False, root=ROOT):
+def run(config, resume=False, root=ROOT, stop_after_milestone=0):
     from torch.utils.tensorboard import SummaryWriter
     from vimeml.posttraining.infer import fp32_evaluation
+    if type(stop_after_milestone) is not int or not 0 <= stop_after_milestone <= MILESTONES:
+        raise ValueError(f"stop_after_milestone must be an integer in 0..{MILESTONES}")
     root = Path(root)
     ctx = setup_parallel(config["training"]["device"])
     output, log_dir = root / config["output_dir"], root / config["log_dir"]
@@ -686,7 +706,23 @@ def run(config, resume=False, root=ROOT):
     precision = resolve_precision(device, s["precision"])
     torch.set_float32_matmul_precision("high")
     family = family_of(config)
-    model = family.model_class(family.config_class(**config["model"])).to(device)
+    use_fast_varlen = bool(config["runtime"].get("fast_varlen", False))
+    if use_fast_varlen:
+        from torch.utils.data import DataLoader
+        from vimeml.posttraining.streams import TailLastBucketBatchSampler
+        from vimeml.training.arch2_varlen import (
+            DEFAULT_BUCKET_STEP, DEFAULT_MAX_PASS_TOKENS, FusedArch2Decoder,
+            RankShardedPrefetchBatchSampler, Sharded1DPinyinDataset, VARLEN_BLOCK_SIZE,
+            VarlenTrainingModule, Worker1DLMCollator, enable_fast_arrays,
+            make_active_buckets, prewarm_varlen_buckets, update_joint_varlen,
+        )
+        from vimeml.training.data import BlockShuffleSampler
+        from vimeml.training.train import worker_init
+        ref_model = family.model_class(family.config_class(**config["model"]))
+        model = FusedArch2Decoder.from_arch2(ref_model).to(device)
+        del ref_model
+    else:
+        model = family.model_class(family.config_class(**config["model"])).to(device)
     optimizer = optimizer_for(model, s, device)
     state = initial_state()
     initialization = {"mode": "random", "seed": s["seed"], "source_checkpoint": None, "optimizer": "fresh_AdamW"}
@@ -699,19 +735,40 @@ def run(config, resume=False, root=ROOT):
         if state["epoch"] == s["epochs"] and len(state["milestones"]) == MILESTONES:
             print("Arm is already complete", flush=True)
             return progress(state, plan, "complete")
+        if stop_after_milestone and len(state["milestones"]) >= stop_after_milestone:
+            print(f"Arm already reached milestone {stop_after_milestone}", flush=True)
+            return progress(state, plan, "milestone_complete")
     if ctx.main:
         output.mkdir(parents=True, exist_ok=True)
     put(output / "config.json", config)
     put(output / "plan.json", plan)
-    if config["runtime"]["compile_backbone"]:
+    if use_fast_varlen:
+        max_pass_tokens = int(config["runtime"].get("max_pass_tokens", DEFAULT_MAX_PASS_TOKENS))
+        active_buckets = make_active_buckets(max_pass_tokens, DEFAULT_BUCKET_STEP)
+        varlen_module = VarlenTrainingModule(
+            model, block_size=VARLEN_BLOCK_SIZE, compile_graph=True, compile_mode="default",
+        )
+        compilation = prewarm_varlen_buckets(
+            varlen_module, optimizer, active_buckets, VARLEN_BLOCK_SIZE, device,
+        )
+        if ctx.active:
+            from torch.nn.parallel import DistributedDataParallel
+            net = DistributedDataParallel(
+                varlen_module, device_ids=[device.index], broadcast_buffers=False,
+                bucket_cap_mb=128, gradient_as_bucket_view=True,
+            )
+        else:
+            net = varlen_module
+    elif config["runtime"]["compile_backbone"]:
         if getattr(model, "packed_training", False):
             from vimeml.training.model_zh800m_arch2 import compile_backbone
         else:
             from vimeml.training.runtime_v2 import compile_backbone
         compilation = compile_backbone(model)
+        net = ctx.wrap(model, device)
     else:
         compilation = None
-    net = ctx.wrap(model, device)
+        net = ctx.wrap(model, device)
     environment = {"data_parallel_ranks": ctx.world, "torch": str(torch.__version__), "cuda": torch.version.cuda, "device": str(device),
                    "precision": precision, "parameters": model.parameter_count(), "initialization": initialization,
                    "compilation": compilation, "validation_precision": "primitive_FP32",
@@ -727,11 +784,24 @@ def run(config, resume=False, root=ROOT):
     web_train = SentenceWindowDataset(root / web["token_dir"], root / web["index_dir"], "train")
     probe_ids = np.load(root / config["data_mixture"]["directory"] / plan["probe"]["file"], allow_pickle=False)
     options = {"workers": s["num_workers"], "multiplier": s["bucket_multiplier"], "pin_memory": device.type == "cuda"}
-    lm_loader = loader_for(lm_train, s["lm_batch"], seed=s["seed"], max_width=model.config.context_length,
-                           **options)
+    if use_fast_varlen:
+        enable_fast_arrays(lm_train)
+        lm_sampler = BlockShuffleSampler(len(lm_train), s["seed"])
+        base_bs = TailLastBucketBatchSampler(lm_train, lm_sampler, s["lm_batch"], s["bucket_multiplier"], s["seed"])
+        sharded_bs = RankShardedPrefetchBatchSampler(base_bs, ctx.rank, ctx.world)
+        lm_opts = {"multiprocessing_context": "spawn", "prefetch_factor": 4} if s["num_workers"] else {}
+        lm_loader = DataLoader(
+            lm_train, batch_sampler=sharded_bs, num_workers=s["num_workers"],
+            collate_fn=Worker1DLMCollator(), pin_memory=device.type == "cuda",
+            persistent_workers=s["num_workers"] > 0, worker_init_fn=worker_init, **lm_opts,
+        )
+    else:
+        lm_loader = loader_for(lm_train, s["lm_batch"], seed=s["seed"], max_width=model.config.context_length,
+                               **options)
     limit = s.get("smoke_validation_windows", 0)
     joint = plan.get("pinyin")
     pinyin_stream = pinyin_sets = None
+    pinyin_kinds = ()
     if joint:
         from torch.utils.data import DataLoader
         from vimeml.training import joint_zh_pinyin as JP
@@ -740,10 +810,20 @@ def run(config, resume=False, root=ROOT):
         pinyin_dir = root / joint["directory"]
         schedule = JP.Schedule(pinyin_dir, {"plain": 0, **joint["mix"]}, s["seed"], s["prefix_crop_probability"])
         end = s.get("smoke_updates", 0) or s["max_steps"]
-        extra = {"num_workers": s["num_workers"], "pin_memory": device.type == "cuda"}
-        if s["num_workers"]:
-            extra.update(multiprocessing_context="spawn", prefetch_factor=4, persistent_workers=True)
-        pinyin_stream = iter(DataLoader(schedule, batch_size=None, sampler=range(state["step"], end), **extra))
+        pinyin_kinds = tuple(k for k in PINYIN_KINDS if joint["mix"][k])
+        if use_fast_varlen:
+            sharded_py = Sharded1DPinyinDataset(schedule, ctx.rank, ctx.world, pinyin_kinds)
+            py_workers = min(2, s["num_workers"]) if s["num_workers"] else 0
+            py_extra = {"num_workers": py_workers, "pin_memory": device.type == "cuda"}
+            if py_workers:
+                py_extra.update(multiprocessing_context="spawn", prefetch_factor=8, persistent_workers=True,
+                                worker_init_fn=worker_init)
+            pinyin_stream = iter(DataLoader(sharded_py, batch_size=None, sampler=range(state["step"], end), **py_extra))
+        else:
+            extra = {"num_workers": s["num_workers"], "pin_memory": device.type == "cuda"}
+            if s["num_workers"]:
+                extra.update(multiprocessing_context="spawn", prefetch_factor=4, persistent_workers=True)
+            pinyin_stream = iter(DataLoader(schedule, batch_size=None, sampler=range(state["step"], end), **extra))
         pinyin_sets = {}
         for kind in PINYIN_KINDS:
             store = JP.Store(pinyin_dir / kind, "validation")
@@ -814,7 +894,11 @@ def run(config, resume=False, root=ROOT):
         began = time.perf_counter()
         save()
         put(output / "progress.json", progress(state, plan, "validating"))
+        if device.type == "cuda":
+            torch.cuda.empty_cache()
         report = ctx.broadcast(measure(k))      # every rank validates its share; rank 0 adds pinyin
+        if device.type == "cuda":
+            torch.cuda.empty_cache()
         state["milestones"].append(report)
         if not ctx.main:
             return
@@ -823,7 +907,7 @@ def run(config, resume=False, root=ROOT):
             value = report[name].get("bpc", report[name]["loss"])
             writer.add_scalar(f"{name}/full_validation_{'bpc' if 'bpc' in report[name] else 'loss'}",
                               value, state["step"])
-        if k in KEEP_MILESTONES:
+        if k in KEEP_MILESTONES or (stop_after_milestone and k == stop_after_milestone):
             save(f"milestone-{k:02d}")
         save()
         print(f"[milestone {k}] " + " ".join(f"{n}={report[n].get('bpc', report[n]['loss']):.6f}" for n in full)
@@ -877,8 +961,14 @@ def run(config, resume=False, root=ROOT):
                 if joint:
                     extra = next(pinyin_stream)
                     fetched_pinyin = time.perf_counter()
-                    result = update_joint(model, optimizer, {"lm": lm_batch, **extra},
-                                          joint["weights"], s, device, precision, ctx, net)
+                    if use_fast_varlen:
+                        result = update_joint_varlen(
+                            model, net, optimizer, lm_batch, extra, pinyin_kinds, joint["weights"],
+                            s, device, precision, ctx, max_pass_tokens, active_buckets, VARLEN_BLOCK_SIZE,
+                        )
+                    else:
+                        result = update_joint(model, optimizer, {"lm": lm_batch, **extra},
+                                              joint["weights"], s, device, precision, ctx, net)
                     pinyin = result.pop("pinyin")
                     for kind, r in pinyin.items():
                         totals = state["totals"]["pinyin"][kind]
@@ -886,7 +976,13 @@ def run(config, resume=False, root=ROOT):
                         totals["supervised_tokens"] += r["supervised_tokens"]
                         totals["loss_sum"] += r["loss"] * r["supervised_tokens"]
                 else:
-                    result = update_lm(model, optimizer, [lm_batch], s, device, precision, ctx, net)
+                    if use_fast_varlen:
+                        result = update_joint_varlen(
+                            model, net, optimizer, lm_batch, None, (), {"lm": 1.0},
+                            s, device, precision, ctx, max_pass_tokens, active_buckets, VARLEN_BLOCK_SIZE,
+                        )
+                    else:
+                        result = update_lm(model, optimizer, [lm_batch], s, device, precision, ctx, net)
                 if device.type == "cuda":
                     torch.cuda.synchronize(device)
                 state["step"] += 1
@@ -942,6 +1038,8 @@ def run(config, resume=False, root=ROOT):
                         print(f"[checkpoint step {state['step']}] blocked={time.perf_counter() - blocked:.1f}s", flush=True)
                 if state["step"] % s["eval_every"] == 0:
                     evaluated = time.perf_counter()
+                    if device.type == "cuda":
+                        torch.cuda.empty_cache()
                     with fp32_evaluation(model):
                         subset_result = shared_validate(model, subset_loader, device, ctx)
                     writer.add_scalar("web/fixed_subset_loss", subset_result["loss"], state["step"])
@@ -949,6 +1047,8 @@ def run(config, resume=False, root=ROOT):
                         before = rng_state()
                         subset_result["pinyin"] = pinyin_validation(state["step"], "validation")
                         restore_rng(before)
+                    if device.type == "cuda":
+                        torch.cuda.empty_cache()
                     subset_result["seconds"] = round(time.perf_counter() - evaluated, 1)
                     put(output / "subset-validation.json", {"step": state["step"], **subset_result})
                     if ctx.main:
@@ -956,9 +1056,12 @@ def run(config, resume=False, root=ROOT):
                               f"seconds={subset_result['seconds']:.0f}", flush=True)
                 pending()
                 net.train()
-                if smoke and state["step"] >= smoke:
+                if ((smoke and state["step"] >= smoke)
+                        or (stop_after_milestone and len(state["milestones"]) >= stop_after_milestone)):
                     break
-            if (smoke and state["step"] >= smoke) or requested:
+            if ((smoke and state["step"] >= smoke)
+                    or (stop_after_milestone and len(state["milestones"]) >= stop_after_milestone)
+                    or requested):
                 break
             state["epoch"] += 1
             state["epoch_batch"] = 0
@@ -967,6 +1070,8 @@ def run(config, resume=False, root=ROOT):
             save()
         if smoke and state["step"] >= smoke:
             terminal = "smoke_complete"
+        elif stop_after_milestone and len(state["milestones"]) >= stop_after_milestone:
+            terminal = "milestone_complete"
         else:
             terminal = "complete" if state["epoch"] == s["epochs"] else "interrupted"
         if terminal == "complete" and len(state["milestones"]) != MILESTONES:

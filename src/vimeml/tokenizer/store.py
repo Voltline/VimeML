@@ -2,8 +2,29 @@
 
 import json
 import mmap
+import os
 import struct
 from pathlib import Path
+
+try:
+    import numpy as np
+except ImportError:
+    np = None
+
+
+def _resolve_stage(path):
+    path = Path(path)
+    stage = os.environ.get("VIMEML_STAGE_DIR")
+    if not stage:
+        return path
+    resolved = path.resolve()
+    parts = resolved.parts
+    if "artifacts" in parts:
+        idx = len(parts) - 1 - parts[::-1].index("artifacts")
+        candidate = Path(stage).joinpath(*parts[idx + 1:])
+        if candidate.is_file():
+            return candidate
+    return path
 
 
 class TokenStore:
@@ -31,7 +52,7 @@ class TokenStore:
             raise
 
     def _map(self, name, expected_size):
-        path = self.directory / name
+        path = _resolve_stage(self.directory / name)
         if path.stat().st_size != expected_size:
             raise ValueError(f"Unexpected file size: {name}")
         stream = path.open("rb")
@@ -48,11 +69,12 @@ class TokenStore:
     def __len__(self):
         return self.count
 
-    def __getitem__(self, index):
+    def _validate_bounds(self, index):
         if not self._resources:
             raise ValueError("TokenStore is closed.")
-        if not isinstance(index, int):
+        if not isinstance(index, (int, np.integer) if np is not None else int):
             raise TypeError("Sentence index must be an integer.")
+        index = int(index)
         if index < 0:
             index += self.count
         if not 0 <= index < self.count:
@@ -60,6 +82,23 @@ class TokenStore:
         start, end = self._offset(index), self._offset(index + 1)
         if not 0 <= start < end <= self.total_tokens:
             raise ValueError("Invalid sentence offset range.")
+        return start, end
+
+    def read_array(self, index):
+        """Return a read-only uint16 view of one sentence without creating Python ints."""
+        if np is None:
+            return self[index]
+        start, end = self._validate_bounds(index)
+        arr = np.frombuffer(self._tokens, dtype="<u2", count=end - start, offset=start * 2)
+        special = self.manifest["special_ids"]
+        if len(arr) < 3 or int(arr[0]) != special["bos"] or int(arr[-1]) != special["eos"]:
+            raise ValueError("Invalid sentence boundary tokens.")
+        if int(arr.max()) >= self.manifest["vocab_size"]:
+            raise ValueError("Token ID outside vocabulary.")
+        return arr
+
+    def __getitem__(self, index):
+        start, end = self._validate_bounds(index)
         ids = [item[0] for item in struct.iter_unpack("<H", self._tokens[start * 2:end * 2])]
         special = self.manifest["special_ids"]
         if len(ids) < 3 or ids[0] != special["bos"] or ids[-1] != special["eos"]:

@@ -7,7 +7,9 @@ already-shifted labels: the future model must NOT shift these labels again.
 import hashlib
 import itertools
 import json
+import os
 import random
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -17,14 +19,69 @@ from vimeml.tokenizer.store import TokenStore
 
 SPLITS = ("train", "validation", "test")
 IGNORE_INDEX = -100
+_SHA_LOCK = threading.Lock()
+_SHA_CACHE = {}
+_SHA_CACHE_MAX_BYTES = 64 * 1024 * 1024
+
+
+def resolve_read_path(path):
+    """Redirect read-only artifact lookups to an optional local staging directory."""
+    path = Path(path)
+    stage = os.environ.get("VIMEML_STAGE_DIR")
+    if not stage:
+        return path
+    resolved = path.resolve()
+    parts = resolved.parts
+    if "artifacts" in parts:
+        idx = len(parts) - 1 - parts[::-1].index("artifacts")
+        candidate = Path(stage).joinpath(*parts[idx + 1:])
+        if candidate.is_file():
+            return candidate
+    return path
 
 
 def file_sha(path):
+    target = resolve_read_path(path)
+    st = target.stat()
+    cache_key = None
+    if st.st_size <= _SHA_CACHE_MAX_BYTES:
+        cache_key = (str(target), st.st_ino, st.st_size, st.st_mtime_ns)
+        with _SHA_LOCK:
+            cached = _SHA_CACHE.get(cache_key)
+        if cached is not None:
+            return cached
     digest = hashlib.sha256()
-    with Path(path).open("rb") as stream:
-        for block in iter(lambda: stream.read(4 * 1024 * 1024), b""):
+    with target.open("rb") as stream:
+        for block in iter(lambda: stream.read(16 * 1024 * 1024), b""):
             digest.update(block)
-    return digest.hexdigest()
+    value = digest.hexdigest()
+    if cache_key is not None:
+        with _SHA_LOCK:
+            _SHA_CACHE[cache_key] = value
+    return value
+
+
+def verify_digests(required, max_workers=8):
+    """Verify {path: expected_sha256} in parallel across files."""
+    if not required:
+        return
+    workers = min(max_workers, len(required))
+    if workers <= 1:
+        for path, digest in required.items():
+            if file_sha(path) != digest:
+                raise ValueError("Changed training dependency: " + str(path))
+        return
+    # Verify largest files first so threads stay balanced.
+    items = sorted(required.items(), key=lambda kv: -resolve_read_path(kv[0]).stat().st_size)
+
+    def check(item):
+        path, digest = item
+        if file_sha(path) != digest:
+            raise ValueError("Changed training dependency: " + str(path))
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for _ in pool.map(check, items):
+            pass
 
 
 def write_json(path, value):
@@ -153,7 +210,8 @@ class SentenceWindowDataset:
             self.sentences = arrays["sentences"]
             self.first = arrays["first"]
             self.end = arrays["end"]
-        self._store = self._sources = None
+        self.fast_arrays = False
+        self._store = self._sources = self._offsets_map = None
 
     def __len__(self):
         return self.count
@@ -173,7 +231,7 @@ class SentenceWindowDataset:
     def _open(self):
         if self._store is None:
             self._store = TokenStore(self.token_dir, self.split)
-            source_path = self.token_dir / f"{self.split}.sources.bin"
+            source_path = resolve_read_path(self.token_dir / f"{self.split}.sources.bin")
             if source_path.stat().st_size != len(self._store):
                 self.close()
                 raise ValueError("Invalid source file size.")
@@ -182,7 +240,7 @@ class SentenceWindowDataset:
     def __getitem__(self, index):
         sentence, start = self.locate(index)
         self._open()
-        tokens = self._store[sentence]
+        tokens = self._store.read_array(sentence) if self.fast_arrays else self._store[sentence]
         end = min(len(tokens) - 1, start + self.context_length)
         source = int(self._sources[sentence])
         if source not in self._store.manifest["source_ids"].values():
@@ -206,14 +264,19 @@ class SentenceWindowDataset:
         long = candidates[indices[candidates] >= self.first[position[candidates]]]
         sentences[long] = self.sentences[position[long]]
         starts[long] = (indices[long] - self.first[position[long]]) * self.context_length
-        offsets = np.memmap(self.token_dir / f"{self.split}.offsets.bin", dtype="<u8", mode="r")
-        try:
-            lengths = (offsets[sentences + 1] - offsets[sentences]).astype(np.int64)
-            return np.minimum(self.context_length, lengths - 1 - starts)
-        finally:
-            offsets._mmap.close()
+        if self._offsets_map is None:
+            self._offsets_map = np.memmap(
+                resolve_read_path(self.token_dir / f"{self.split}.offsets.bin"),
+                dtype="<u8",
+                mode="r",
+            )
+        lengths = (self._offsets_map[sentences + 1] - self._offsets_map[sentences]).astype(np.int64)
+        return np.minimum(self.context_length, lengths - 1 - starts)
 
     def close(self):
+        if self._offsets_map is not None:
+            self._offsets_map._mmap.close()
+            self._offsets_map = None
         if self._sources is not None:
             self._sources._mmap.close()
             self._sources = None
@@ -223,7 +286,7 @@ class SentenceWindowDataset:
 
     def __getstate__(self):
         state = self.__dict__.copy()
-        state["_store"] = state["_sources"] = None
+        state["_store"] = state["_sources"] = state["_offsets_map"] = None
         return state
 
 

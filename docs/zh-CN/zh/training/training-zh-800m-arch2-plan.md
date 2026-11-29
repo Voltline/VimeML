@@ -344,12 +344,18 @@ arch2 与 arch1 用同样的数据、同样的 token 数（批量和学习率按
 - 配置：`configs/zh/train-zh800m-arch2-k4.toml` 和 `-k8.toml`（只运行预检选中的那个），以及预检的三个 200M 配置。
 - 第 0 步（`scripts/zh/training/step0_zh800m.py`、`src/vimeml/training/step0_zh800m.py`）：`updates` 从随机权重出发，用训练器自己的更新循环跑若干次更新并逐次计时；可以数据并行运行，也可以用 `--emulate-world N` 在单进程里跑 N 卡运行中 rank 0 的那一份（单进程对照）。`--profile K` 把 rank 0 上 K 次更新的时间拆成计算、未被掩盖的通信、GPU 空闲和主机工作（等数据、打包、同步调用）。`allreduce` 测梯度大小的 FP32 all-reduce 带宽，分整块和 25 MB 分桶两种。arch2 的 20 步冒烟也用同一个 `updates` 命令计时。
 
-尚未完成，都等第 0 步报告确定执行范围后再做：
+### 提速路径（2026-11-29）
 
-- 数据并行按 token 数均衡（目前仍按连续行块分给各卡）；
-- 去掉每次更新的主机同步、CUDA Graphs、通信重叠和 GEMM 调优（更多提速第 1–4 项）；
-- arch2 的 Core ML 导出。
+在正式 `k = 4` 评测运行之后完成实现（附单元测试 `tests/test_arch2_varlen.py`）：
+
+- 数据并行按跨步均分（`Context.share` 按 `world` 间隔取行，提交 `8d07317`）配合 `bucket_multiplier = 64`，将 `299,741` 步完整纯训练从 `230,916 s`（`64.1 h`）降到 `174,175 s`（`48.4 h`）。
+- 一维变长路径（`src/vimeml/training/arch2_varlen.py`、`[runtime] fast_varlen = true`、`configs/zh/train-zh800m-arch2-k4-varlen.toml`）：扁平一维 token 序列经 `36` 个预热静态分桶切分（`max_pass_tokens = 81,920`，`compiled_graphs = 36` 全程零重编译），`FusedArch2Decoder` 通过自定义 autograd Triton 算子（`triton_varlen_gqa_op`、`qk_rmsnorm_rope_op`、`rmsnorm_bf16_op`、`swiglu_gate_up_op`）融合注意力与 FFN 计算；worker 侧直接拼装一维数组（`TokenStore.read_array`、`RankShardedPrefetchBatchSampler`、`Worker1DLMCollator`、`Sharded1DPinyinDataset`），支持 `VIMEML_STAGE_DIR` 本地读取暂存与并行 SHA-256 校验（`verify_digests`），去掉微批主机同步并在末个 pass 重叠 DDP 通信，保存与恢复时双向转换回标准 `TinyGPTZh800mArch2` 与 `AdamW` 检查点（前 `29,975` 步实测 `0.301 s`/步，推算纯训练 `90,196 s` / `25.1 h`，见[提速报告](../reports/zh-800m-arch2-speed-20261129/report.md)）。
+
+仍未实现：
+
+- arch2 的 Core ML 导出（桌面端直接运行 PyTorch）。
 
 ## 偏离记录
 
-（暂无）
+1. `2026-11-23` 正式 `k = 4` 运行（`final.pt` `8af7dab5…`，`configs/zh/train-zh800m-arch2-k4.toml`）使用提速改动之前的代码（`230,916 s`、`64.1 h`）；开发集判定与 `vimeml-zh-v2-800m` test 确认均基于该检查点（[评测报告](../reports/zh-800m-arch2-eval-20261123/report.md)、[确认报告](../reports/zh-v2-800m-confirmation-20261124/report.md)）。
+2. `configs/zh/train-zh800m-arch2-k4-varlen.toml` 保留 `bucket_multiplier = 64`（未按 `64 ÷ 4` 缩成 `16`），配合跨步均分在 `524,288` 个窗口内做长度排序，进一步收敛同批长度差（[提速报告](../reports/zh-800m-arch2-speed-20261129/report.md)）。

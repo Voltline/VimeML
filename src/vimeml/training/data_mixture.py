@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 
-from vimeml.training.data import SentenceWindowDataset, file_sha
+from vimeml.training.data import SentenceWindowDataset, file_sha, resolve_read_path
 from vimeml.training.data_v2 import PrefixCropWindowDataset
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -103,7 +103,7 @@ class MixtureWindowDataset:
         if self._mapping_epoch != epoch:
             self._close_map()
             record = self.manifest["epochs"][epoch]
-            path = self.directory / record["file"]
+            path = resolve_read_path(self.directory / record["file"])
             if path.stat().st_size != record["bytes"]:
                 raise ValueError("Mixture mapping size differs from manifest.")
             self._mapping = np.load(path, mmap_mode="r", allow_pickle=False)
