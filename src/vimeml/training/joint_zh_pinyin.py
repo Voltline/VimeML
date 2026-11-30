@@ -53,6 +53,7 @@ import torch
 
 from vimeml.training.data import file_sha, resolve_read_path, write_json
 from vimeml.training.joint_zh13 import SPECIAL
+from vimeml.training import model_loop_arch2
 from vimeml.training.model_zh13 import SHAPES, GPTZh13Config, TinyGPTZh13
 from vimeml.training.train import optimizer_for, learning_rate, atomic_checkpoint, resolve_precision, amp_context
 from vimeml.posttraining.streams import TaskCollator
@@ -61,6 +62,14 @@ ROOT = Path(__file__).resolve().parents[3]
 STAGE = "zh-pinyin-s1"
 ARCHITECTURE = "tiny_gpt_zh13"
 FORMAT = "vimeml_tiny_gpt_zh13"
+FAMILIES = {
+    ARCHITECTURE: (GPTZh13Config, TinyGPTZh13, FORMAT),
+    model_loop_arch2.ARCHITECTURE: (
+        model_loop_arch2.LoopArch2Config,
+        model_loop_arch2.LoopArch2Decoder,
+        model_loop_arch2.FORMAT,
+    ),
+}
 DATA_FORMAT = "vimeml_zh_pinyin_v1"
 STORES = ("plain", "full", "mixed", "initials", "error", "typo")
 BASE_STORES = STORES[:5]          # always in a plan's mix; typo only when a mix names it
@@ -74,7 +83,7 @@ SOURCE_FILES = ("src/vimeml/training/joint_zh_pinyin.py", "src/vimeml/training/m
                 "src/vimeml/training/runtime_v2.py", "src/vimeml/posttraining/streams.py",
                 "scripts/zh/training/train_zh_pinyin.py", "src/vimeml/training/model_zh200m.py",
                 "src/vimeml/training/model_zh800m.py", "src/vimeml/training/model_zh800m_arch2.py",
-                "src/vimeml/training/zh_desktop.py")
+                "src/vimeml/training/model_loop_arch2.py", "src/vimeml/training/zh_desktop.py")
 
 
 def read(path):
@@ -189,9 +198,10 @@ class Schedule:
 
 def build_plan(config, root=ROOT, verify_files=True):
     root = Path(root)
-    if config.get("stage") != STAGE or config.get("architecture") != ARCHITECTURE:
+    arch = config.get("architecture")
+    if config.get("stage") != STAGE or arch not in FAMILIES:
         raise ValueError("Not a zh-pinyin-s1 configuration")
-    model = GPTZh13Config(**config["model"])
+    model = FAMILIES[arch][0](**config["model"])
     if model.vocab_size != 12288:
         raise ValueError("Stage 1 continues the 12K model")
     s = dict(config["training"])
@@ -297,7 +307,10 @@ def build_plan(config, root=ROOT, verify_files=True):
         raise ValueError("Unknown kind in distillation.ce_only_kinds")
     if any(k != "plain" and k not in validation and v for k, v in mix.items()):
         raise ValueError("A trained kind has no validation store")
-    return {"stage": STAGE, "parameters": SHAPES[12288][1], "settings": s, "mix": mix, "batch": batch,
+    params = (model_loop_arch2.parameter_count_for(model) if arch == model_loop_arch2.ARCHITECTURE
+              else SHAPES[12288][1])
+    return {"stage": STAGE, **({"architecture": arch} if arch != ARCHITECTURE else {}), "parameters": params,
+            "settings": s, "mix": mix, "batch": batch,
             "distillation": distillation, "validation_sources": validation,
             "signatures": signatures, "code_sha256": code, "train_examples": train, "passes": passes,
             "tokenizer_sha256": manifest["tokenizer_sha256"], **extra,
@@ -418,10 +431,10 @@ def evaluate(model, sets, batch_size, device, limit=0):
     return report
 
 
-def load_source(model, path):
+def load_source(model, path, arch=ARCHITECTURE):
     saved = torch.load(path, map_location="cpu", weights_only=True)
-    if saved.get("architecture") != ARCHITECTURE or saved.get("model_config") != model.configuration():
-        raise ValueError("Source checkpoint is not the 12K vimeml-tiny-zh-v1 shape")
+    if saved.get("architecture") != arch or saved.get("model_config") != model.configuration():
+        raise ValueError(f"Source checkpoint is not the {arch} shape")
     model.load_state_dict(saved["model"], strict=True)
     return {"step": saved.get("step"), "format": saved.get("format"),
             "pretraining": saved.get("pretraining", {}).get("stage")}
@@ -447,7 +460,9 @@ def identity(plan):
 
 
 def checkpoint_payload(model, optimizer, state, config, plan, precision, source):
-    return {"format": FORMAT, "architecture": ARCHITECTURE, "model": model.state_dict(),
+    arch = config.get("architecture", ARCHITECTURE)
+    fmt = FAMILIES[arch][2]
+    return {"format": fmt, "architecture": arch, "model": model.state_dict(),
             "model_config": model.configuration(), "optimizer": optimizer.state_dict(), "config": config,
             "signatures": plan["signatures"], "precision": precision, "step": state["step"],
             "training_state": copy.deepcopy(state),
@@ -475,8 +490,10 @@ def run(config, resume=False, root=ROOT, log=print):
         raise ValueError("A GPU is required for formal training")
     precision = resolve_precision(device, s["precision"])
     torch.set_float32_matmul_precision("high")
-    model = TinyGPTZh13(GPTZh13Config(**config["model"]))
-    source = load_source(model, root / config["initialization"]["checkpoint"])
+    arch = config.get("architecture", ARCHITECTURE)
+    cfg_cls, model_cls, fmt = FAMILIES[arch]
+    model = model_cls(cfg_cls(**config["model"]))
+    source = load_source(model, root / config["initialization"]["checkpoint"], arch)
     model.to(device)
     optimizer = optimizer_for(model, s, device)
     teacher = teacher_info = None
@@ -485,7 +502,7 @@ def run(config, resume=False, root=ROOT, log=print):
     state = initial_state()
     if resume:
         saved = torch.load(output / "last.pt", map_location="cpu", weights_only=True)
-        if (saved.get("format") != FORMAT or saved["config"] != config or saved["signatures"] != plan["signatures"]
+        if (saved.get("format") != fmt or saved["config"] != config or saved["signatures"] != plan["signatures"]
                 or saved["precision"] != precision or saved["step"] != saved["training_state"]["step"]):
             raise ValueError("Resume requires identical config, code, data and precision")
         model.load_state_dict(saved["model"], strict=True)
@@ -534,7 +551,7 @@ def run(config, resume=False, root=ROOT, log=print):
 
     def keep():
         atomic_checkpoint(output / f"step-{state['step']:06d}.pt",
-                          {"format": FORMAT, "architecture": ARCHITECTURE, "model": model.state_dict(),
+                          {"format": fmt, "architecture": arch, "model": model.state_dict(),
                            "model_config": model.configuration(), "step": state["step"],
                            "posttraining": {"stage": STAGE, "mix": plan["mix"]}, "signatures": plan["signatures"],
                            "tokenizer_identity": identity(plan)})

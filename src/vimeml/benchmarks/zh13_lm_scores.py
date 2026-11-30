@@ -45,7 +45,8 @@ def load(checkpoint, tokenizer, device="cpu"):
         model.to(device).eval()
         processor = spm.SentencePieceProcessor(model_file=str(tokenizer))
         meta = {"checkpoint": str(checkpoint), "checkpoint_sha256": file_sha(checkpoint), "step": saved["step"],
-                "arm": (saved.get("config") or {}).get("arm"), "posttraining": None,
+                "arm": (saved.get("config") or {}).get("arm"),
+                "posttraining": (saved.get("posttraining") or {}).get("stage"),
                 "tokenizer_model_sha256": identity["tokenizer_model_sha256"]}
         return model, processor, meta
     if saved.get("format") != FORMAT or saved.get("architecture") != ARCHITECTURE:

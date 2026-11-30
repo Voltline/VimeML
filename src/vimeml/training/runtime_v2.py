@@ -42,6 +42,8 @@ def fuse_rmsnorm(model):
 
 def compile_backbone(model):
     """Compile the full hidden-state stack, keeping variable-size token loss eager."""
+    if hasattr(model, "compile_backbone"):
+        return model.compile_backbone()
 
     def hidden_stack(input_ids):
         positions = torch.arange(input_ids.shape[1], device=input_ids.device)

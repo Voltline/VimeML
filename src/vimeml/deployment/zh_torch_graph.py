@@ -31,9 +31,14 @@ class GraphBackend:
         self.model = model.to(device=device, dtype=dtype).eval()
         self.device = device
         c = model.config
-        self.heads, self.width, self.layers = c.n_heads, c.d_model, c.n_layers
+        self.heads = c.n_heads
+        self.kv_heads = getattr(c, "n_kv_heads", c.n_heads)
+        self.width = c.d_model
+        self.layers = getattr(model, "kv_cache_layers", c.n_layers)
         self.head_dim = c.d_model // c.n_heads
         self.context = c.context_length
+        self.native = hasattr(model, "layer_qkv")
+        self.looped = hasattr(model, "exec_steps")
         self.rows = rows
         self.widths = tuple(w for w in widths if w <= self.context) or (self.context,)
         if self.widths[-1] < self.context:
@@ -43,34 +48,61 @@ class GraphBackend:
 
     # ---- shared math ---------------------------------------------------------------------------------
 
-    def _qkv(self, block, hidden):
+    def _embed(self, tokens, positions):
+        m = self.model
+        return m.embed(tokens, positions) if (self.native or self.looped) else m.token_embedding(tokens) + m.position_embedding(positions)
+
+    def _qkv(self, block, hidden, positions):
+        if self.native:
+            return self.model.layer_qkv(block, hidden, positions)
         batch, size, _ = hidden.shape
         qkv = block.attention.qkv(block.attention_norm(hidden)).reshape(batch, size, 3, self.heads, self.head_dim)
         return qkv.permute(2, 0, 3, 1, 4).unbind(0)
+
+    def _expand(self, kv):
+        return kv if self.kv_heads == self.heads else kv.repeat_interleave(self.heads // self.kv_heads, dim=-3)
 
     def _step(self, tokens, position, key_cache, value_cache):
         m, slots = self.model, key_cache.shape[3]
         index = torch.arange(slots, device=self.device)
         write = (index[None, :] == position[:, None])[:, None, :, None]
         mask = (index[None, :] > position[:, None]).float()[:, None, None, :] * MASKED
-        hidden = (m.token_embedding(tokens) + m.position_embedding(position))[:, None]
-        keys, values = [], []
-        for layer, block in enumerate(m.blocks):
-            query, key, value = self._qkv(block, hidden)
-            full_key = torch.where(write, key, key_cache[layer])
-            full_value = torch.where(write, value, value_cache[layer])
-            scores = torch.matmul(query, full_key.transpose(-2, -1)).float() / math.sqrt(self.head_dim) + mask
-            attended = torch.matmul(torch.softmax(scores, -1).to(self.dtype), full_value)
-            hidden = hidden + block.attention.projection(attended.transpose(1, 2).reshape(self.rows, 1, self.width))
-            hidden = hidden + block.ffn(block.ffn_norm(hidden))
-            keys.append(full_key)
-            values.append(full_value)
+        hidden = self._embed(tokens, position)[:, None]
+        if self.looped:
+            anchor = hidden
+            keys, values = [None] * self.layers, [None] * self.layers
+            for step in m.exec_steps:
+                hidden = m.step_prepare(step, hidden, anchor)
+                slot = step.cache_slot
+                if step.writes_kv:
+                    query, key, value = m.step_qkv(step, hidden, position[:, None])
+                    full_key = torch.where(write, key, key_cache[slot])
+                    full_value = torch.where(write, value, value_cache[slot])
+                    keys[slot], values[slot] = full_key, full_value
+                else:
+                    full_key, full_value = keys[slot], values[slot]
+                    query, _, _ = m.step_qkv(step, hidden, position[:, None], kv_dtype=full_key.dtype)
+                scores = torch.matmul(query, self._expand(full_key).transpose(-2, -1)).float() / math.sqrt(self.head_dim) + mask
+                attended = torch.matmul(torch.softmax(scores, -1).to(self.dtype), self._expand(full_value))
+                hidden, anchor = m.step_finish(step, hidden, attended, anchor)
+        else:
+            keys, values = [], []
+            for layer, block in enumerate(m.blocks):
+                query, key, value = self._qkv(block, hidden, position[:, None])
+                full_key = torch.where(write, key, key_cache[layer])
+                full_value = torch.where(write, value, value_cache[layer])
+                scores = torch.matmul(query, self._expand(full_key).transpose(-2, -1)).float() / math.sqrt(self.head_dim) + mask
+                attended = torch.matmul(torch.softmax(scores, -1).to(self.dtype), self._expand(full_value))
+                hidden = hidden + block.attention.projection(attended.transpose(1, 2).reshape(self.rows, 1, self.width))
+                hidden = hidden + block.ffn(block.ffn_norm(hidden))
+                keys.append(full_key)
+                values.append(full_value)
         logits = m.lm_head(m.final_norm(hidden[:, 0])).float()
         return logits, torch.stack(keys), torch.stack(values)
 
     @torch.inference_mode()
     def _capture(self, slots):
-        shape = (self.layers, self.rows, self.heads, slots, self.head_dim)
+        shape = (self.layers, self.rows, self.kv_heads, slots, self.head_dim)
         io = {"tokens": torch.zeros(self.rows, dtype=torch.long, device=self.device),
               "position": torch.zeros(self.rows, dtype=torch.long, device=self.device),
               "keys": torch.zeros(shape, device=self.device, dtype=self.dtype),
@@ -96,17 +128,35 @@ class GraphBackend:
         m = self.model
         tokens = torch.tensor([ids], dtype=torch.long, device=self.device)
         positions = torch.arange(len(ids), device=self.device)
-        hidden = m.token_embedding(tokens) + m.position_embedding(positions)
+        hidden = self._embed(tokens, positions)
         causal = positions[:, None] >= positions[None, :]
-        keys, values = [], []
-        for block in m.blocks:
-            query, key, value = self._qkv(block, hidden)
-            scores = torch.matmul(query, key.transpose(-2, -1)).float() / math.sqrt(self.head_dim)
-            attended = torch.matmul(torch.softmax(scores.masked_fill(~causal, -torch.inf), -1).to(self.dtype), value)
-            hidden = hidden + block.attention.projection(attended.transpose(1, 2).reshape(1, len(ids), self.width))
-            hidden = hidden + block.ffn(block.ffn_norm(hidden))
-            keys.append(key[0])
-            values.append(value[0])
+        if self.looped:
+            anchor = hidden
+            keys, values = [None] * self.layers, [None] * self.layers
+            for step in m.exec_steps:
+                hidden = m.step_prepare(step, hidden, anchor)
+                slot = step.cache_slot
+                if step.writes_kv:
+                    query, key, value = m.step_qkv(step, hidden, positions)
+                    keys[slot], values[slot] = key[0], value[0]
+                else:
+                    key, value = keys[slot][None], values[slot][None]
+                    query, _, _ = m.step_qkv(step, hidden, positions, kv_dtype=key.dtype)
+                scores = torch.matmul(query, self._expand(key).transpose(-2, -1)).float() / math.sqrt(self.head_dim)
+                attended = torch.matmul(torch.softmax(scores.masked_fill(~causal, -torch.inf), -1).to(self.dtype),
+                                        self._expand(value))
+                hidden, anchor = m.step_finish(step, hidden, attended, anchor)
+        else:
+            keys, values = [], []
+            for block in m.blocks:
+                query, key, value = self._qkv(block, hidden, positions)
+                scores = torch.matmul(query, self._expand(key).transpose(-2, -1)).float() / math.sqrt(self.head_dim)
+                attended = torch.matmul(torch.softmax(scores.masked_fill(~causal, -torch.inf), -1).to(self.dtype),
+                                        self._expand(value))
+                hidden = hidden + block.attention.projection(attended.transpose(1, 2).reshape(1, len(ids), self.width))
+                hidden = hidden + block.ffn(block.ffn_norm(hidden))
+                keys.append(key[0])
+                values.append(value[0])
         logits = m.lm_head(m.final_norm(hidden[0, -1]))
         return logits.float(), (torch.stack(keys)[:, None], torch.stack(values)[:, None], 0, len(ids))
 

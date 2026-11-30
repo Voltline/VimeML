@@ -34,7 +34,7 @@ from vimeml.training.data import SentenceWindowDataset, file_sha, write_json
 from dataclasses import asdict
 
 from vimeml.training.model_zh13 import SHAPES, GPTZh13Config, TinyGPTZh13
-from vimeml.training import model_zh200m
+from vimeml.training import model_loop_arch2, model_zh200m
 from vimeml.training.train import (optimizer_for, learning_rate, atomic_checkpoint, rng_state,
                                    restore_rng, resolve_precision, amp_context)
 from vimeml.training.zh13_data import ARMS, training_dataset
@@ -71,6 +71,8 @@ PINYIN_STAGE = "zh-pinyin-pt"
 PINYIN_KINDS = ("full", "mixed", "initials", "error")
 # architecture -> (config class, model class, checkpoint format)
 FAMILIES = {ARCHITECTURE: (GPTZh13Config, TinyGPTZh13, FORMAT),
+            model_loop_arch2.ARCHITECTURE: (model_loop_arch2.LoopArch2Config, model_loop_arch2.LoopArch2Decoder,
+                                            model_loop_arch2.FORMAT),
             "tiny_gpt_zh200m": (model_zh200m.GPTZh200mConfig, model_zh200m.TinyGPTZh200m,
                                 "vimeml_tiny_gpt_zh200m")}
 
@@ -88,17 +90,25 @@ def build_plan(config, root=ROOT, verify_files=True):
     if "pinyin" in config:
         return pinyin_plan(config, root, verify_files)
     root = Path(root)
-    if (config.get("stage") != STAGE or config.get("architecture") != ARCHITECTURE
+    arch = config.get("architecture")
+    if (config.get("stage") != STAGE or arch not in (ARCHITECTURE, model_loop_arch2.ARCHITECTURE)
             or config.get("initialization") != {"mode": "random"}):
         raise ValueError("vimeml-tiny-zh-v1 requires explicit random initialization; no source checkpoint")
     arm = config.get("arm")
     if arm not in ARMS:
         raise ValueError("Unknown vimeml-tiny-zh-v1 arm")
     vocab, pool, epochs, seed = ARMS[arm]
-    model = GPTZh13Config(**config["model"])
     s = dict(config["training"])
-    if (model.vocab_size, model.n_layers, s["seed"]) != (vocab, SHAPES[vocab][0], seed):
-        raise ValueError(f"{arm} configuration differs from its registered arm")
+    if arch == model_loop_arch2.ARCHITECTURE:
+        model = model_loop_arch2.LoopArch2Config(**config["model"])
+        if (model.vocab_size, model.context_length, s["seed"]) != (vocab, 128, seed):
+            raise ValueError(f"{arm} loop configuration differs from its registered arm")
+        parameters = model_loop_arch2.parameter_count_for(model)
+    else:
+        model = GPTZh13Config(**config["model"])
+        if (model.vocab_size, model.n_layers, s["seed"]) != (vocab, SHAPES[vocab][0], seed):
+            raise ValueError(f"{arm} configuration differs from its registered arm")
+        parameters = SHAPES[vocab][1]
     for key in ("lm_batch", "lm_microbatch", "num_workers", "cpu_threads", "log_every", "eval_every",
                 "checkpoint_every", "validation_batch", "bucket_multiplier", "warmup_steps"):
         if type(s[key]) is not int or s[key] < 1:
@@ -168,12 +178,14 @@ def build_plan(config, root=ROOT, verify_files=True):
     web_manifest = read(root / request["web"]["token_dir"] / "manifest.json")
     identity = {"tokenizer_model_sha256": request["tokenizer_model_sha256"], "vocab_size": vocab,
                 "special_ids": SPECIAL, "reserved_ids": web_manifest["reserved_ids"]}
-    return {"stage": STAGE, "arm": arm, "parameters": SHAPES[vocab][1], "settings": s, "signatures": signatures,
+    return {"stage": STAGE, "arm": arm, "parameters": parameters, "settings": s, "signatures": signatures,
+            **({"architecture": arch} if arch != ARCHITECTURE else {}),
             "code_sha256": code, "tokenizer_identity": identity, "request": request, "probe": mix["probe"],
             "budget": {"web_characters_total": mix["web_characters_total"], "chat_passes": mix["chat_passes"],
                        "effective_tokens": sum(r["effective_tokens"] for r in mix["epochs"])},
             "required_files": {Path(p).resolve().as_posix(): h for p, h in required.items()},
-            "task_contract": {**TASK_CONTRACT, "arm": arm, "pool": pool, "epochs": epochs}}
+            "task_contract": {**TASK_CONTRACT, **({"architecture": arch} if arch != ARCHITECTURE else {}),
+                              "arm": arm, "pool": pool, "epochs": epochs}}
 
 
 def truncate(s):

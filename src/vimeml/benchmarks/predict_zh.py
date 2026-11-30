@@ -368,11 +368,13 @@ class VimeLM:
     def cache_jobs(self, width):
         """Contexts of `width` tokens whose cache fits in about 1 GiB."""
         config = self.model.config
-        return max(1, (1 << 30) // (8 * config.n_layers * config.d_model * width))
+        layers = getattr(self.model, "kv_cache_layers", config.n_layers)
+        kv_width = getattr(config, "n_kv_heads", config.n_heads) * (config.d_model // config.n_heads)
+        return max(1, (1 << 30) // (8 * layers * kv_width * width))
 
     def _embed(self, tokens, positions):
         m = self.model
-        if hasattr(m, "layer_qkv"):  # zh-800m arch2: RoPE inside attention, no position table
+        if hasattr(m, "embed"):
             return m.embed(tokens, positions)
         return m.token_embedding(tokens) + m.position_embedding(positions)
 
@@ -403,14 +405,30 @@ class VimeLM:
         positions = torch.arange(width, device=device)
         mask = ((positions[:, None] >= positions[None, :])[None] & (positions[None, :] < n[:, None])[:, None])[:, None]
         hidden = self._embed(tokens, positions)
-        keys, values = [], []
-        for block in m.blocks:
-            query, key, value = self._qkv(block, hidden, positions)
-            attended = torch.nn.functional.scaled_dot_product_attention(query, key, value, attn_mask=mask,
-                                                                        enable_gqa=True)
-            hidden = self._block(block, hidden, attended)
-            keys.append(key)
-            values.append(value)
+        if hasattr(m, "exec_steps"):
+            from vimeml.training.model_zh800m_arch2 import sdpa_gqa
+            anchor = hidden
+            keys, values = [None] * m.kv_cache_layers, [None] * m.kv_cache_layers
+            for step in m.exec_steps:
+                hidden = m.step_prepare(step, hidden, anchor)
+                slot = step.cache_slot
+                if step.writes_kv:
+                    query, key, value = m.step_qkv(step, hidden, positions)
+                    keys[slot], values[slot] = key, value
+                else:
+                    key, value = keys[slot], values[slot]
+                    query, _, _ = m.step_qkv(step, hidden, positions, kv_dtype=key.dtype)
+                attended = sdpa_gqa(query, key, value, attn_mask=mask)
+                hidden, anchor = m.step_finish(step, hidden, attended, anchor)
+        else:
+            keys, values = [], []
+            for block in m.blocks:
+                query, key, value = self._qkv(block, hidden, positions)
+                attended = torch.nn.functional.scaled_dot_product_attention(query, key, value, attn_mask=mask,
+                                                                            enable_gqa=True)
+                hidden = self._block(block, hidden, attended)
+                keys.append(key)
+                values.append(value)
         last = hidden[torch.arange(len(contexts), device=device), n - 1]
         return {"keys": torch.stack(keys), "values": torch.stack(values), "n": n}, self._head(last)
 
@@ -439,12 +457,30 @@ class VimeLM:
             seen = torch.arange(width, device=device)[None, :] < n[:, None]                # [batch, W]
             mask = torch.cat([seen[:, None, :].expand(batch, beams * size, width),
                               own[None].expand(batch, -1, -1)], 2)[:, None]
-            for layer, block in enumerate(m.blocks):
-                query, key, value = self._qkv(block, hidden, where)
-                attended = torch.nn.functional.scaled_dot_product_attention(
-                    query, torch.cat([keys[layer], key], 2), torch.cat([values[layer], value], 2), attn_mask=mask,
-                    enable_gqa=True)
-                hidden = self._block(block, hidden, attended)
+            if hasattr(m, "exec_steps"):
+                from vimeml.training.model_zh800m_arch2 import sdpa_gqa
+                anchor = hidden
+                cur_keys, cur_values = [None] * m.kv_cache_layers, [None] * m.kv_cache_layers
+                for layer_step in m.exec_steps:
+                    hidden = m.step_prepare(layer_step, hidden, anchor)
+                    slot = layer_step.cache_slot
+                    if layer_step.writes_kv:
+                        query, key, value = m.step_qkv(layer_step, hidden, where)
+                        full_k = torch.cat([keys[slot], key], 2)
+                        full_v = torch.cat([values[slot], value], 2)
+                        cur_keys[slot], cur_values[slot] = full_k, full_v
+                    else:
+                        full_k, full_v = cur_keys[slot], cur_values[slot]
+                        query, _, _ = m.step_qkv(layer_step, hidden, where, kv_dtype=full_k.dtype)
+                    attended = sdpa_gqa(query, full_k, full_v, attn_mask=mask)
+                    hidden, anchor = m.step_finish(layer_step, hidden, attended, anchor)
+            else:
+                for layer, block in enumerate(m.blocks):
+                    query, key, value = self._qkv(block, hidden, where)
+                    attended = torch.nn.functional.scaled_dot_product_attention(
+                        query, torch.cat([keys[layer], key], 2), torch.cat([values[layer], value], 2), attn_mask=mask,
+                        enable_gqa=True)
+                    hidden = self._block(block, hidden, attended)
             out.append(self._head(hidden.reshape(batch, beams, size, -1)[:, :, -1]))
         return torch.cat(out)
 

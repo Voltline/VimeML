@@ -4,7 +4,9 @@ import importlib
 DESKTOP = {("vimeml_tiny_gpt_zh200m", "tiny_gpt_zh200m"): ("model_zh200m", "GPTZh200mConfig", "TinyGPTZh200m"),
            ("vimeml_tiny_gpt_zh800m", "tiny_gpt_zh800m"): ("model_zh800m", "GPTZh800mConfig", "TinyGPTZh800m"),
            ("vimeml_tiny_gpt_zh800m_arch2", "tiny_gpt_zh800m_arch2"): ("model_zh800m_arch2", "GPTZh800mArch2Config",
-                                                                     "TinyGPTZh800mArch2")}
+                                                                     "TinyGPTZh800mArch2"),
+           ("vimeml_tiny_gpt_loop_arch2", "tiny_gpt_loop_arch2"): ("model_loop_arch2", "LoopArch2Config",
+                                                                   "LoopArch2Decoder")}
 
 
 def desktop_family(saved):

@@ -52,6 +52,7 @@
 | [第三轮蒸馏四臂的开发集评测](zh/reports/zh-kd-r3-eval-20261117/report.md) | 2026-11-17 公开集自身重打分 Top-1：r3-plain 54.8、r3-data 54.7、r3-ctrl 54.6，与 kd-cont（54.8）持平；r3-alpha（α 0.9）53.5，显著更低；联想 A Top-3 25.8–26.5，低于 v1 的 27.6；Standard 与 v1 打平；kd-cont 仍是 v2-20m 候选，第四轮换 800M 当老师 |
 | [键盘错字计划](zh/training/training-zh-typo-plan.md) | 新增 `typo` 拼音任务（公开文本上的 26 键编辑）、按实际按键的 task mode 打分、导出附带校准参数、公开 `ime-typo-zh-v1` 评测集；20M 加/不加两臂；2026-11-19 结果：typo 臂未通过，继续用 LM 规则（[报告](zh/reports/zh-typo-eval-20261119/report.md)） |
 | [v2-20m 口语后训练计划](zh/training/training-zh-colloq-plan.md) | 在 `kd-cont` 上通过 `[[data.extra]]` 混入经过筛查的口语文本（export-r1 聊天段落、豆瓣、MMChat、贴吧）；ctrl / c10 / c20 / c10-hard（口语只用交叉熵）四臂；判定看口语拼音集 `ime-pinyin-zh-colloq-v1` 是否显著高于 ctrl，公开拼音集和 Standard 守门 |
+| [20M Arch2 Loop Transformer 八臂消融](zh/reports/loop20m-ablation-20261130/record.md) | 2026-11-30 探索性八臂 Arch2 + 循环结构消融（`a0`–`a7`，50% 预训练 + 45K KD，仅开发集，不替代现网）：窄深无循环 `a1_deep_l18` 半预算追平 `ref-kd-base`（53.8 对 53.9，Standard 93.61%），循环结构相对 `a1` 无质量优势，`a7` 在 PyTorch GPU 端可复用 KV；E1 证实 Predict 退化源于中部 `EOS -> BOS`（切为 `single_bos_nl` 后全部恢复至 15.6%–16.2%） |
 
 ### 桌面模型：200M 与 800M
 
@@ -83,6 +84,7 @@
 | [zh-v1 神经引擎探针（第 0 步）](zh/reports/mac-20261118/zh-v1-ane-probe.md) | 2026-11-18：不通过。M3 Mac，在 v3 输入上用 FP16 固定形状的图。ANE 打分比 CPU 上的 v3 INT8 快 6.9–7.4 倍（B16×T16 为 2.18 ms，v3 为 16.11 ms），解码快 1.4–2.0 倍。卡在内存：加载模型时进程峰值约 150 MiB（v3 为 15.8 MiB）。第一名 132/133，唯一的不一致在 FP32 下就是近似并列（差 0.033 nats）。候选对颠倒 41 对，v3 为 92 对。分块 INT8 不能在 ANE 上运行。首次 ANE 编译 14–44 s。CPU 上跑 FP16 常驻 124 MiB |
 | [zh 批量 KV v4 Core ML 包（`prefix` 函数、FP16 KV）](zh/reports/mac-20261120/zh-kvbatch-v4.md) | 2026-11-20：v3 加一个不带输出头的 `prefix` 函数；选定 `fp32kv`；iPhone 16 Pro Max 上 `score>prefix` 常驻 +7.5 MB，`score>scored` +34.8 MB（约 27 MB 来自第二个带输出头的函数，加载 `scored` 后会回来，所以 `scored` 改为按需加载）；48 token 前缀 4.60 → 3.60 ms，单 token 1.93 → 1.25 ms；搜索与 v3 一致 125/125；FP16 KV 不采用（峰值不降、单步更慢），FP16 计算对齐未过；已加入 Hugging Face 发布 |
 | [vimeml-zh-v2-20m 的 Core ML 构建与 Vime 接入](zh/reports/mac-20261121/zh-v2-20m.md) | 2026-11-21，`kd-cont`：无状态与 KV v4 INT8 包、task mode 搜索门槛、Vime 接入；iPhone 13 Pro / 16 Pro Max 上 Rime 重排 p50 4.1 / 3.0 ms，一次性整句生成 91 / 59 ms，峰值内存 75 / 63 MB |
+| [loop20m Arch2 / 循环结构 Core ML 与双真机实测](zh/reports/mac-20261130/zh-loop20m-coreml.md) | 2026-11-30 探索性五臂端侧评估（`a0`、`a1`、`a2`、`a4`、`a7` 对比 `v2_c40`，不替代线上）：Core ML 成功对共享权重去重（~24.3–24.9 MiB）且 5/5 通过 INT8 对齐（`a1`/`a7` 125 题重打分 Top-1 `125/125`、`a0` `121/125`），但循环臂真机 `score_b16` 慢 36%–61%、iPhone 13 Pro 峰值升至 `107.3 MiB`（`a1_deep_l18` 与 `v2_c40` 持平为 `85.0–88.6 MiB`，Arch2 冷加载 `0.77–1.75 s`） |
 
 Mac 任务说明（交给 macOS 会话的任务书，上面每份报告对应其中一份）：
 
@@ -94,6 +96,7 @@ Mac 任务说明（交给 macOS 会话的任务书，上面每份报告对应其
 | [zh-v1 神经引擎探针](zh/mac/mac-zh-v1-ane-probe.md) | 第 0 步：ANE 是否值得作为 20M 模型的部署路径 |
 | [vimeml-zh-v2-20m](zh/mac/mac-zh-v2-20m.md) | `kd-cont` 的 Core ML 构建与 Vime task mode 接入 |
 | [vimeml-zh-v2-20m colloq-c40](zh/mac/mac-zh-v2-20m-colloq.md) | 换 c40 权重重建并在 Vime 替换；含 2026-11-23 Mac 结果与搜索门槛偏离（122/125） |
+| [loop20m Core ML 与真机对照](zh/mac/mac-zh-loop20m.md) | 对 5 个代表性 20M Arch2 / Loop 模型（`a0`、`a1`、`a2`、`a4`、`a7`）执行 Core ML 转换、对齐与双 iPhone 筛优 |
 
 ## 日文线
 

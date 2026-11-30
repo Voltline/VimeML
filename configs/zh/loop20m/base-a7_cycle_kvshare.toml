@@ -1,0 +1,63 @@
+# 20M Arch2 Loop Transformer ablation arm: a7_cycle_kvshare (Stage 1 base LM, 50% budget)
+stage = "zh-v1.3"
+arm = "12k-fresh-s1"
+architecture = "tiny_gpt_loop_arch2"
+output_dir = "artifacts/models/loop20m-a7_cycle_kvshare-base"
+log_dir = "runs/training/loop20m-a7_cycle_kvshare-base"
+dataset_sha256 = "03bd8d21cf30b21c160362aa13bddbb47b59ee6657a024df38aa03adc94fec1d"
+
+[initialization]
+mode = "random"
+
+[data_mixture]
+directory = "artifacts/training-data/zh13-12k-fresh-s1-c128"
+
+[model]
+vocab_size = 12288
+context_length = 128
+d_model = 384
+n_heads = 6
+n_kv_heads = 2
+d_ff = 928
+n_prelude = 1
+n_core = 8
+n_coda = 1
+n_loops = 2
+loop_schedule = "cycle"
+step_norm = true
+input_injection = true
+lora_rank = 16
+share_loop_kv = true
+rope_theta = 10000.0
+norm_eps = 1e-05
+dropout = 0.0
+
+[runtime]
+compile_backbone = true
+
+[training]
+device = "cuda"
+precision = "bf16"
+seed = 1591996171
+cpu_threads = 4
+num_workers = 4
+bucket_multiplier = 64
+lm_batch = 512
+lm_microbatch = 512
+budget_fraction = 0.5
+smoke_updates = 0
+learning_rate = 0.0006
+min_learning_rate = 0.00006
+warmup_steps = 1000
+weight_decay = 0.1
+beta1 = 0.9
+beta2 = 0.95
+grad_clip = 1.0
+prefix_crop_probability = 0.30
+log_every = 100
+eval_every = 5000
+checkpoint_every = 5000
+validation_batch = 256
+
+[tracking]
+enabled = false

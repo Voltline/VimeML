@@ -61,6 +61,7 @@ Primary documents are English; [Chinese documentation](zh-CN/index.md) mirrors t
 | [Development evaluation of the round 3 distillation arms](zh/reports/zh-kd-r3-eval-20261117/report.md) | 2026-11-17 self-rescored public pinyin Top-1: r3-plain 54.8, r3-data 54.7, r3-ctrl 54.6 tie kd-cont (54.8), r3-alpha (α 0.9) 53.5 is significantly lower; prediction A Top-3 25.8–26.5, below v1's 27.6; Standard ties v1; kd-cont stays the v2-20m candidate, round 4 swaps in the 800M teacher |
 | [Keyboard typo plan](zh/training/training-zh-typo-plan.md) | New `typo` pinyin kind (26-key edits on public text), task-mode scoring against the typed keys, per-export calibration, public `ime-typo-zh-v1` benchmark; 20M with/without arms; result 2026-11-19: the arm does not pass, LM rule kept ([report](zh/reports/zh-typo-eval-20261119/report.md)) |
 | [v2-20m colloquial plan](zh/training/training-zh-colloq-plan.md) | Continue `kd-cont` with screened colloquial text (export-r1 chat paragraphs, Douban, MMChat, Tieba) via `[[data.extra]]`; arms ctrl / c10 / c20 / c10-hard (colloquial on cross-entropy alone); decided by the colloquial pinyin set `ime-pinyin-zh-colloq-v1` against ctrl, gated on public pinyin and Standard |
+| [20M Arch2 Loop Transformer ablation](zh/reports/loop20m-ablation-20261130/record.md) | 2026-11-30 exploratory eight-arm Arch2 + Loop Transformer ablation (`a0`–`a7`, 50% Stage-1 + 45K KD, development only, non-deployed): narrow-deep `a1_deep_l18` matches `ref-kd-base` (53.8 vs 53.9, Standard 93.61%), looped arms give no quality advantage over `a1`, cross-loop KV reuse (`a7`) works in PyTorch CUDA, and E1 traces KD Predict regression to mid-sequence `EOS -> BOS` (`single_bos_nl` recovers 15.6%–16.2%) |
 
 ### Desktop models: 200M and 800M
 
@@ -92,6 +93,7 @@ Primary documents are English; [Chinese documentation](zh-CN/index.md) mirrors t
 | [zh-v1 Neural Engine probe (step 0)](zh/reports/mac-20261118/zh-v1-ane-probe.md) | 2026-11-18: no-go. M3 Mac, FP16 fixed-shape graphs over the v3 inputs. Scoring on the ANE is 6.9–7.4× faster than v3 INT8 on CPU (B16×T16 2.18 vs 16.11 ms), and decode is 1.4–2.0× faster. Blocker: the process peak reaches ~150 MiB at model load (v3: 15.8 MiB). Top-1 132/133; the one miss is an FP32 near tie (0.033 nats). Flipped pairs 41 vs v3's 92. Per-block INT8 does not run on the ANE. First ANE compile takes 14–44 s. FP16 on CPU keeps 124 MiB resident |
 | [zh batched KV v4 on Core ML (`prefix` function, FP16 KV)](zh/reports/mac-20261120/zh-kvbatch-v4.md) | 2026-11-20: v3 plus a `prefix` function without the head; `fp32kv` chosen; iPhone 16 Pro Max `score>prefix` +7.5 MB steady vs +34.8 MB for `score>scored` (the ~27 MB comes with the second head function and returns once `scored` is loaded, so `scored` loads lazily); prefix 48 tokens 4.60 → 3.60 ms, one token 1.93 → 1.25 ms; search equals v3 125/125; FP16 KV rejected (no lower peak, slower step), FP16 compute failed alignment; added to the Hugging Face release |
 | [vimeml-zh-v2-20m on Core ML and in Vime](zh/reports/mac-20261121/zh-v2-20m.md) | 2026-11-21, `kd-cont`: stateless and KV v4 INT8 packages, task-mode search gate, Vime integration; iPhone 13 Pro / 16 Pro Max Rime rerank p50 4.1 / 3.0 ms, one-shot generation 91 / 59 ms, peak 75 / 63 MB |
+| [loop20m Arch2 / Loop Core ML & dual-iPhone study](zh/reports/mac-20261130/zh-loop20m-coreml.md) | 2026-11-30 exploratory evaluation across 5 representatives (`a0`, `a1`, `a2`, `a4`, `a7` vs `v2_c40`, non-deployed): Core ML deduplicates tied loop weights (~24.3–24.9 MiB) and 5/5 pass INT8 gates (`a1`/`a7` `125/125` 125-case rescored Top-1; `a0` `121/125`), yet looped arms run 36%–61% slower and reach `107.3 MiB` peak on iPhone 13 Pro (`a1_deep_l18` matches `v2_c40`'s `85.0–88.6 MiB` peak, Arch2 cold load `0.77–1.75 s`) |
 
 Mac briefs, the task descriptions handed to the macOS session (each report above answers one):
 
@@ -103,6 +105,7 @@ Mac briefs, the task descriptions handed to the macOS session (each report above
 | [zh-v1 Neural Engine probe](zh/mac/mac-zh-v1-ane-probe.md) | Step 0: whether the ANE is worth a deployment path for the 20M models |
 | [vimeml-zh-v2-20m](zh/mac/mac-zh-v2-20m.md) | Core ML build of `kd-cont` and task-mode integration in Vime |
 | [vimeml-zh-v2-20m colloq-c40](zh/mac/mac-zh-v2-20m-colloq.md) | Rebuild with c40 weights and swap in Vime; includes the 2026-11-23 Mac result and its search-gate deviation (122/125) |
+| [loop20m Core ML & Vime comparison](zh/mac/mac-zh-loop20m.md) | Convert, align, and screen 5 representative 20M Arch2 / Loop models (`a0`, `a1`, `a2`, `a4`, `a7`) for dual-iPhone comparison |
 
 ## Japanese line
 
