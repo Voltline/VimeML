@@ -97,26 +97,28 @@ flowchart LR
 
 专门针对占比 82% 的池内排序错误（`RankErr`），增设一个极短周期（约 Stage 2 步数的 5%–10%，小学习率 `1e-5`）的**序列级对比微调阶段**：
 
-1. **全自动同音难例对构造（无需人工标注）**：
-   - 在大规模口语训练集（严禁使用任何评估集）上运行 Rime 词典解码 + Stage 2 模型生成，收集候选集 $`\mathcal{C}(c, k)`$；
-   - 筛选出高价值同音难例四元组 $`(c, k, y^+, y^-)`$（规模 5 万–15 万对）：要求 Stage 2 模型或 Rime 排在首位的是错句 $`y^-`$、真实目标为 $`y^+`$，且教师模型满足以下间隔条件（过滤掉本身模棱两可的噪声句）：
+**1. 全自动同音难例对构造（无需人工标注）**
 
-     ```math
-     \frac{1}{\lvert y^+ \rvert}\log P_T(y^+ \mid c) - \frac{1}{\lvert y^- \rvert}\log P_T(y^- \mid c) > \delta
-     ```
+- 在大规模口语训练集（严禁使用任何评估集）上运行 Rime 词典解码 + Stage 2 模型生成，收集候选集 $`\mathcal{C}(c, k)`$；
+- 筛选出高价值同音难例四元组 $`(c, k, y^+, y^-)`$（规模 5 万–15 万对）：要求 Stage 2 模型或 Rime 排在首位的是错句 $`y^-`$、真实目标为 $`y^+`$，且教师模型满足以下间隔条件（过滤掉本身模棱两可的噪声句）：
 
-2. **双头长度归一化间隔损失（Dual-Head Margin / SimPO + SFT 锚定）**：
-   同时在 Deep Path 的 Task 模式与 LM 模式下推开 $`y^+`$ 与 $`y^-`$ 的序列得分间隔：
+```math
+\frac{1}{\lvert y^+ \rvert}\log P_T(y^+ \mid c) - \frac{1}{\lvert y^- \rvert}\log P_T(y^- \mid c) > \delta
+```
 
-   ```math
-   r_{\mathrm{joint}}(y) = \frac{1}{\lvert y \rvert^{\eta}} \Big(\log P_{\theta}^{\mathrm{deep}}(y \mid c, k) + \lambda \log P_{\theta}^{\mathrm{deep}}(y \mid c)\Big), \quad \eta = 0.7,\ \lambda = 1.1
-   ```
+**2. 双头长度归一化间隔损失（Dual-Head Margin / SimPO + SFT 锚定）**
 
-   ```math
-   \mathcal{L}_{\mathrm{S3}} = -\log \sigma\Big(\beta \big(r_{\mathrm{joint}}(y^+) - r_{\mathrm{joint}}(y^-) - \gamma\big)\Big) + \mu \cdot \mathcal{L}_{\mathrm{SFT}}(y^+)
-   ```
+- 同时在 Deep Path 的 Task 模式与 LM 模式下推开 $`y^+`$ 与 $`y^-`$ 的序列得分间隔：
 
-   - 其中 $`\mu = 0.5`$ 的正向 SFT 锚定项用于约束绝对对数概率校准（避免纯对比损失引起概率熵坍缩或长句退化）。
+```math
+r_{\mathrm{joint}}(y) = \frac{1}{\lvert y \rvert^{\eta}} \Big(\log P_{\theta}^{\mathrm{deep}}(y \mid c, k) + \lambda \log P_{\theta}^{\mathrm{deep}}(y \mid c)\Big), \quad \eta = 0.7,\ \lambda = 1.1
+```
+
+```math
+\mathcal{L}_{\mathrm{S3}} = -\log \sigma\Big(\beta \big(r_{\mathrm{joint}}(y^+) - r_{\mathrm{joint}}(y^-) - \gamma\big)\Big) + \mu \cdot \mathcal{L}_{\mathrm{SFT}}(y^+)
+```
+
+- 其中 $`\mu = 0.5`$ 的正向 SFT 锚定项用于约束绝对对数概率校准（避免纯对比损失引起概率熵坍缩或长句退化）。
 
 ---
 

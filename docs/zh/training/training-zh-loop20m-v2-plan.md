@@ -96,26 +96,28 @@ Drop `cycle_strict` (unadapted sharing) and `share_loop_kv` (Core ML CPU memory 
 
 Add a short sequence-level contrastive phase (~`5%–10%` of Stage 2 updates, `LR = 1e-5`) targeting the `82%` in-pool `RankErr` failure mode:
 
-1. **Automated hard-negative construction (train split only, never touching eval splits):**
-   - Decode Rime dictionary + Stage 2 generation candidates $`\mathcal{C}(c, k)`$ over the large colloquial training pool;
-   - Keep `50K–150K` quadruples $`(c, k, y^+, y^-)`$ where Stage 2 or Rime ranks $`y^-`$ ahead of $`y^+`$ and the teacher confirms (filtering genuine ambiguities):
+**1. Automated hard-negative construction (train split only, never touching eval splits)**
 
-     ```math
-     \frac{1}{\lvert y^+ \rvert}\log P_T(y^+ \mid c) - \frac{1}{\lvert y^- \rvert}\log P_T(y^- \mid c) > \delta
-     ```
+- Decode Rime dictionary + Stage 2 generation candidates $`\mathcal{C}(c, k)`$ over the large colloquial training pool;
+- Keep `50K–150K` quadruples $`(c, k, y^+, y^-)`$ where Stage 2 or Rime ranks $`y^-`$ ahead of $`y^+`$ and the teacher confirms (filtering genuine ambiguities):
 
-2. **Dual-head length-normalized margin objective (`SimPO + SFT` anchor):**
-   Jointly separate $`y^+`$ and $`y^-`$ across Deep Path Task and LM heads:
+```math
+\frac{1}{\lvert y^+ \rvert}\log P_T(y^+ \mid c) - \frac{1}{\lvert y^- \rvert}\log P_T(y^- \mid c) > \delta
+```
 
-   ```math
-   r_{\mathrm{joint}}(y) = \frac{1}{\lvert y \rvert^{\eta}} \Big(\log P_{\theta}^{\mathrm{deep}}(y \mid c, k) + \lambda \log P_{\theta}^{\mathrm{deep}}(y \mid c)\Big), \quad \eta = 0.7,\ \lambda = 1.1
-   ```
+**2. Dual-head length-normalized margin objective (`SimPO + SFT` anchor)**
 
-   ```math
-   \mathcal{L}_{\mathrm{S3}} = -\log \sigma\Big(\beta \big(r_{\mathrm{joint}}(y^+) - r_{\mathrm{joint}}(y^-) - \gamma\big)\Big) + \mu \cdot \mathcal{L}_{\mathrm{SFT}}(y^+)
-   ```
+- Jointly separate $`y^+`$ and $`y^-`$ across Deep Path Task and LM heads:
 
-   - The positive SFT anchor ($`\mu = 0.5`$) preserves absolute log-probability calibration and prevents entropy collapse or long-sentence degradation.
+```math
+r_{\mathrm{joint}}(y) = \frac{1}{\lvert y \rvert^{\eta}} \Big(\log P_{\theta}^{\mathrm{deep}}(y \mid c, k) + \lambda \log P_{\theta}^{\mathrm{deep}}(y \mid c)\Big), \quad \eta = 0.7,\ \lambda = 1.1
+```
+
+```math
+\mathcal{L}_{\mathrm{S3}} = -\log \sigma\Big(\beta \big(r_{\mathrm{joint}}(y^+) - r_{\mathrm{joint}}(y^-) - \gamma\big)\Big) + \mu \cdot \mathcal{L}_{\mathrm{SFT}}(y^+)
+```
+
+- The positive SFT anchor ($`\mu = 0.5`$) preserves absolute log-probability calibration and prevents entropy collapse or long-sentence degradation.
 
 ---
 
