@@ -36,9 +36,9 @@ Guiding principle: **focus looped compute on a mid-stack semantic disambiguation
 ### 2.1 Middle-only selective looping + adjacent one-way LoRA
 
 Instead of looping all eight middle layers twice, split the backbone into three functional stages:
-- **Encoder Stem (lexical / syllable alignment, $L_{\text{pre}} = 3$ unshared layers):** Maps Chinese context and `[READ] keys [OUT]` pinyin tokens into aligned syllable-morpheme states.
-- **Latent Refinement Core (semantic disambiguation core, $L_{\text{loop}} = 4 \text{ or } 5$ layers $\times 2$ passes, Adjacent + step-specific rank-16 LoRA + per-step RMSNorm):** Specializes in cross-word collocation inference and homophone disambiguation using **Adjacent** unrolling (best L2 locality in generation-1 Mac profiling).
-- **Decoder Head (subword projection, $L_{\text{post}} = 2$ unshared layers + Tied Embedding LM Head):** Projects refined hidden states back to the `12,288` subword vocabulary.
+- **Encoder Stem (lexical / syllable alignment):** $`L_{\mathrm{pre}} = 3`$ unshared layers; maps Chinese context and `[READ] keys [OUT]` pinyin tokens into aligned syllable-morpheme states.
+- **Latent Refinement Core (semantic disambiguation core):** $`L_{\mathrm{loop}} = 4`$ or $`5`$ layers `× 2` passes (Adjacent + step-specific rank-16 LoRA + per-step RMSNorm); specializes in cross-word collocation inference and homophone disambiguation using **Adjacent** unrolling (best L2 locality in generation-1 Mac profiling).
+- **Decoder Head (subword projection):** $`L_{\mathrm{post}} = 2`$ unshared layers + Tied Embedding LM Head; projects refined hidden states back to the `12,288` subword vocabulary.
 
 ### 2.2 Shared-weight Dual-Exit graph (1-pass search, 2-pass pool reranking)
 
@@ -54,7 +54,7 @@ flowchart LR
     Loop2 --> PostDeep["Post Layers (2L, Shared) + Tied Head"]
 ```
 
-- **Training:** One forward pass evaluates both Pass-1 exit ($3+4+2=9$ effective layers) and Pass-2 exit ($3+4\times 2+2=13$ effective layers) jointly with zero extra parameters (`Post Layers` and `LM Head` weights are shared).
+- **Training:** One forward pass evaluates both Pass-1 exit (`3 + 4 + 2 = 9` effective layers) and Pass-2 exit (`3 + 4×2 + 2 = 13` effective layers) jointly with zero extra parameters (`Post Layers` and `LM Head` weights are shared).
 - **Core ML export (`kvbatch-v5`):**
   - Bind `prefix` and `scored` to **Fast Path (`9L`)**: expected to match or beat deployed 9-layer `v2_c40` in search speed, targeting ~`40%` lower search latency on `iPhone 13 Pro` with only **9 KV cache layers**.
   - Bind `score` to **Deep Path (`13–15L`)**: applies full 2-pass disambiguation during stateless batched candidate scoring without adding persistent KV cache overhead; target `score_b16` latency is ~`17–19 ms` on `iPhone 16 Pro Max` and ~`25–27 ms` on `iPhone 13 Pro` (to be measured on device).
@@ -68,38 +68,54 @@ Drop `cycle_strict` (unadapted sharing) and `share_loop_kv` (Core ML CPU memory 
 | **`b0_arch2_l12`** | `12` unshared layers (control baseline) | `12 / 12` | `(320, 1152, 5/1, 64)` + SwiGLU | `12 × 1` | Deep-thin unshared baseline (evolved from `a1_deep_l18` with fewer layer dispatches and wider FFN) |
 | **`b1_midloop_d384`** | `3 + 4×2 + 2` (Adjacent + LoRA-16) | **`9 / 13`** | `(384, 1024, 6/2, 64)` + SwiGLU | **`9 × 2`** | **Balanced primary candidate:** wider 9-param-layer backbone; Fast 9L search + Deep 13L rescoring |
 | **`b2_midloop_d320_kv1`** | `2 + 6×2 + 2` (Adjacent + LoRA-16) | **`10 / 16`** | `(320, 1088, 5/1, 64)` + SwiGLU | **`10 × 1`** | **Minimal-memory deep candidate:** pairs single KV head with 16-layer deep rescoring for `13 Pro` |
-| **`b3_midloop_gated`** | Same as `b1` + step gate $g_t = \sigma(W_g h)$ | **`9 / 13`** | `(384, 1024, 6/2, 64)` + Residual Gate | **`9 × 2`** | Tests whether adaptive residual gating improves multi-pass phrase disambiguation over fixed LoRA |
+| **`b3_midloop_gated`** | Same as `b1` + step gate $`g_t = \sigma(W_g h)`$ | **`9 / 13`** | `(384, 1024, 6/2, 64)` + Residual Gate | **`9 × 2`** | Tests whether adaptive residual gating improves multi-pass phrase disambiguation over fixed LoRA |
 
 ---
 
 ## 3. Three-stage training and alignment recipe
 
 ### 3.1 Stage 1: Dual-exit progressive knowledge distillation
-- **Teacher signal:** Top-$K$ sparse log-probabilities (`Sparse Logits KD`) plus ground-truth cross-entropy from a same-vocabulary 200M / 800M teacher.
+- **Teacher signal:** `Top-K` sparse log-probabilities (`Sparse Logits KD`) plus ground-truth cross-entropy from a same-vocabulary 200M / 800M teacher.
 - **Joint dual-exit objective:**
-  $$\mathcal{L}_{\text{S1}} = (1 - \alpha) \cdot \mathcal{L}_{\text{KD}}\big(z^{\text{fast}}, z^{\text{teacher}}\big) + \alpha \cdot \mathcal{L}_{\text{KD}}\big(z^{\text{deep}}, z^{\text{teacher}}\big), \quad \alpha = 0.75$$
-  > [!TIP]
-  > Retaining a `0.25` KD weight on `z_fast` serves two purposes: (1) forcing Stem + Pass-1 Loop to learn a complete standalone generation distribution for high Fast Path recall, and (2) preventing Pass 1 from collapsing into an identity map so Pass 2 (`LoRA-1`) specializes in resolving remaining homophone ambiguity.
+
+```math
+\mathcal{L}_{\mathrm{S1}} = (1 - \alpha) \cdot \mathcal{L}_{\mathrm{KD}}\big(z^{\mathrm{fast}}, z^{\mathrm{teacher}}\big) + \alpha \cdot \mathcal{L}_{\mathrm{KD}}\big(z^{\mathrm{deep}}, z^{\mathrm{teacher}}\big), \quad \alpha = 0.75
+```
+
+> [!TIP]
+> Retaining a `0.25` KD weight on `z_fast` serves two purposes: (1) forcing Stem + Pass-1 Loop to learn a complete standalone generation distribution for high Fast Path recall, and (2) preventing Pass 1 from collapsing into an identity map so Pass 2 (`LoRA-1`) specializes in resolving remaining homophone ambiguity.
 
 ### 3.2 Stage 2: Colloquial multi-task alignment + subword regularization
 1. **Expanded mixture (extending `colloq-c40`):**
    - **55% Task mode `[BOS, CTX] c [READ] k [OUT] y [EOS]`:** Full pinyin (`65%`), all-initials (`20%`), mixed (`15%`), emphasizing **4–10 character colloquial verb-object / classifier / command phrases** and **cross-message newline context (`single_bos_nl`)** to match multi-turn input without `EOS -> BOS` regression.
    - **45% Plain LM mode `[BOS] c y`:** Preserves standalone LM calibration for rescoring and next-phrase prediction, preventing divergence between Task and LM behavior.
 2. **Target-side subword regularization (addressing fewer-token bias):**
-   - Apply SentencePiece sampling `sp.encode(y, enable_sampling=True, alpha=0.15, nbest_size=4)` to Chinese target text $y$ only (leaving `keys` deterministic), exposing the model to alternative subword segmentations so fewer-token merges no longer gain a systematic 1–2 nat prior bonus.
+   - Apply SentencePiece sampling `sp.encode(y, enable_sampling=True, alpha=0.15, nbest_size=4)` to Chinese target text $`y`$ only (leaving `keys` deterministic), exposing the model to alternative subword segmentations so fewer-token merges no longer gain a systematic 1–2 nat prior bonus.
 
 ### 3.3 Stage 3: Automated phonetic hard-negative mining & dual-head SimPO
 
 Add a short sequence-level contrastive phase (~`5%–10%` of Stage 2 updates, `LR = 1e-5`) targeting the `82%` in-pool `RankErr` failure mode:
 
 1. **Automated hard-negative construction (train split only, never touching eval splits):**
-   - Decode Rime dictionary + Stage 2 generation candidates $\mathcal{C}(c, k)$ over the large colloquial training pool;
-   - Keep `50K–150K` quadruples $(c, k, y^+, y^-)$ where Stage 2 or Rime ranks $y^-$ ahead of $y^+$ and the teacher confirms $\frac{1}{|y^+|}\log P_T(y^+\mid c) - \frac{1}{|y^-|}\log P_T(y^-\mid c) > \delta$ (filtering genuine ambiguities).
+   - Decode Rime dictionary + Stage 2 generation candidates $`\mathcal{C}(c, k)`$ over the large colloquial training pool;
+   - Keep `50K–150K` quadruples $`(c, k, y^+, y^-)`$ where Stage 2 or Rime ranks $`y^-`$ ahead of $`y^+`$ and the teacher confirms (filtering genuine ambiguities):
+
+     ```math
+     \frac{1}{\lvert y^+ \rvert}\log P_T(y^+ \mid c) - \frac{1}{\lvert y^- \rvert}\log P_T(y^- \mid c) > \delta
+     ```
+
 2. **Dual-head length-normalized margin objective (`SimPO + SFT` anchor):**
-   Jointly separate $y^+$ and $y^-$ across Deep Path Task and LM heads:
-   $$r_{\text{joint}}(y) = \frac{1}{|y|^{\eta}} \Big(\log P_{\theta}^{\text{deep}}(y \mid c, k) + \lambda \log P_{\theta}^{\text{deep}}(y \mid c)\Big), \quad \eta = 0.7, \; \lambda = 1.1$$
-   $$\mathcal{L}_{\text{S3}} = -\log \sigma\!\Big(\beta \big(r_{\text{joint}}(y^+) - r_{\text{joint}}(y^-) - \gamma\big)\Big) + \mu \cdot \mathcal{L}_{\text{SFT}}(y^+)$$
-   - The positive SFT anchor ($\mu = 0.5$) preserves absolute log-probability calibration and prevents entropy collapse or long-sentence degradation.
+   Jointly separate $`y^+`$ and $`y^-`$ across Deep Path Task and LM heads:
+
+   ```math
+   r_{\mathrm{joint}}(y) = \frac{1}{\lvert y \rvert^{\eta}} \Big(\log P_{\theta}^{\mathrm{deep}}(y \mid c, k) + \lambda \log P_{\theta}^{\mathrm{deep}}(y \mid c)\Big), \quad \eta = 0.7,\ \lambda = 1.1
+   ```
+
+   ```math
+   \mathcal{L}_{\mathrm{S3}} = -\log \sigma\Big(\beta \big(r_{\mathrm{joint}}(y^+) - r_{\mathrm{joint}}(y^-) - \gamma\big)\Big) + \mu \cdot \mathcal{L}_{\mathrm{SFT}}(y^+)
+   ```
+
+   - The positive SFT anchor ($`\mu = 0.5`$) preserves absolute log-probability calibration and prevents entropy collapse or long-sentence degradation.
 
 ---
 

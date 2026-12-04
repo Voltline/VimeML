@@ -36,9 +36,9 @@
 ### 2.1 中段局部循环（Middle-Only Selective Looping）+ 单向相邻 LoRA
 
 不再将全部 8 个中间层整体循环 2 遍，而是将网络划分为三段职责明确的模块：
-- **Encoder Stem（前段词法/音节对齐层，$L_{\text{pre}} = 3$ 层，不循环）**：将输入汉字上下文与 `[READ] keys [OUT]` 拼音序列映射为对齐的音节-词素表征；
-- **Latent Refinement Core（中段语义消歧核心，$L_{\text{loop}} = 4 \text{ 或 } 5$ 层 $\times 2$ 遍，Adjacent + Step-specific LoRA rank-16 + 独立 Step RMSNorm）**：专门执行跨词搭配推理与同音词消歧；采用一代实测局部性最好的 **Adjacent 相邻展开**（在较宽 L2 缓存设备上命中率明显优于 Cycle）；
-- **Decoder Head（末段子词投影层，$L_{\text{post}} = 2$ 层，不循环 + Tied Embedding LM Head）**：将精炼后的语义隐状态投影回 12,288 维子词空间。
+- **Encoder Stem（前段词法/音节对齐层）**：$`L_{\mathrm{pre}} = 3`$ 层，不循环；将输入汉字上下文与 `[READ] keys [OUT]` 拼音序列映射为对齐的音节-词素表征；
+- **Latent Refinement Core（中段语义消歧核心）**：$`L_{\mathrm{loop}} = 4`$ 或 $`5`$ 层、循环 `2` 遍（Adjacent + Step-specific LoRA rank-16 + 独立 Step RMSNorm）；专门执行跨词搭配推理与同音词消歧，采用一代实测局部性最好的 **Adjacent 相邻展开**（在较宽 L2 缓存设备上命中率明显优于 Cycle）；
+- **Decoder Head（末段子词投影层）**：$`L_{\mathrm{post}} = 2`$ 层，不循环 + Tied Embedding LM Head；将精炼后的语义隐状态投影回 12,288 维子词空间。
 
 ### 2.2 双出口计算图（Shared-Weight Dual-Exit：搜索 1 遍、精排 2 遍）
 
@@ -54,7 +54,7 @@ flowchart LR
     Loop2 --> PostDeep["Post Layers (2L, Shared) + Tied Head"]
 ```
 
-- **训练期**：前向同时算出 Pass-1 出口（有效深度 $3+4+2=9$ 层）与 Pass-2 出口（有效深度 $3+4\times 2+2=13$ 层），联合回传梯度，零额外参数（`Post Layers` 与 `LM Head` 完全共享）。
+- **训练期**：前向同时算出 Pass-1 出口（有效深度 `3 + 4 + 2 = 9` 层）与 Pass-2 出口（有效深度 `3 + 4×2 + 2 = 13` 层），联合回传梯度，零额外参数（`Post Layers` 与 `LM Head` 完全共享）。
 - **Core ML 导出期（`kvbatch-v5`）**：
   - `prefix` 与 `scored` 函数绑定 **Fast Path（9 层）**：搜索速度预期可追平甚至快于现网 9 层 `v2_c40`，13 Pro 搜索耗时目标下降约 40%，且 KV Cache 仅需 **9 层**；
   - `score` 函数绑定 **Deep Path（13–15 层）**：在无 KV Cache 持久化负担的批量打分阶段释放完整 2 遍循环的深层消歧能力，单次 `score_b16` 目标耗时在 16 Pro Max 约 `17–19 ms`、13 Pro 约 `25–27 ms`（待实机验证）。
@@ -68,25 +68,29 @@ flowchart LR
 | **`b0_arch2_l12`** | `12` 层无循环（对照基线） | `12 / 12` | `(320, 1152, 5/1, 64)` + SwiGLU | `12 × 1` | 窄深无循环强基线（由 `a1_deep_l18` 减层加厚 FFN 演化，测试降低层调度开销） |
 | **`b1_midloop_d384`** | `3 + 4×2 + 2` (Adjacent + LoRA-16) | **`9 / 13`** | `(384, 1024, 6/2, 64)` + SwiGLU | **`9 × 2`** | **主力均衡候选**：9 参数层宽表征，Fast 9L 搜索 + Deep 13L 精排 |
 | **`b2_midloop_d320_kv1`** | `2 + 6×2 + 2` (Adjacent + LoRA-16) | **`10 / 16`** | `(320, 1088, 5/1, 64)` + SwiGLU | **`10 × 1`** | **极低内存深层候选**：结合 `a1` 的单头 KV 与 16 层深循环，严控 13 Pro 内存 |
-| **`b3_midloop_gated`** | 同 `b1`，循环步间加轻量标量/通道门控 $g_t = \sigma(W_g h)$ | **`9 / 13`** | `(384, 1024, 6/2, 64)` + Residual Gate | **`9 × 2`** | 验证自适应残差门控（Relaxed/Gated Loop）能否进一步拉开复杂短语消歧增益 |
+| **`b3_midloop_gated`** | 同 `b1`，循环步间加轻量标量/通道门控 $`g_t = \sigma(W_g h)`$ | **`9 / 13`** | `(384, 1024, 6/2, 64)` + Residual Gate | **`9 × 2`** | 验证自适应残差门控（Relaxed/Gated Loop）能否进一步拉开复杂短语消歧增益 |
 
 ---
 
 ## 3. 三阶段训练与后训练方案（Training & Alignment Recipe）
 
 ### 3.1 Stage 1：双出口渐进知识蒸馏（Dual-Exit Progressive KD）
-- **教师信号**：200M / 800M 同词表大模型提供的 Top-$K$ 稀疏对数概率（Sparse Logits KD）+ 真实标签交叉熵。
+- **教师信号**：200M / 800M 同词表大模型提供的 `Top-K` 稀疏对数概率（Sparse Logits KD）+ 真实标签交叉熵。
 - **双出口联合损失**：
-  $$\mathcal{L}_{\text{S1}} = (1 - \alpha) \cdot \mathcal{L}_{\text{KD}}\big(z^{\text{fast}}, z^{\text{teacher}}\big) + \alpha \cdot \mathcal{L}_{\text{KD}}\big(z^{\text{deep}}, z^{\text{teacher}}\big), \quad \alpha = 0.75$$
-  > [!TIP]
-  > 对 `z_fast` 保留 `0.25` 的蒸馏权重有两个预期作用：① 迫使前段 + 第 1 遍循环独立学成完备的拼音生成分布，保障端侧 Fast Path 搜索召回率；② 防止第 1 遍循环退化为空操作，迫使第 2 遍循环（`LoRA-1`）专注于修正第 1 遍留下的同音歧义残差。
+
+```math
+\mathcal{L}_{\mathrm{S1}} = (1 - \alpha) \cdot \mathcal{L}_{\mathrm{KD}}\big(z^{\mathrm{fast}}, z^{\mathrm{teacher}}\big) + \alpha \cdot \mathcal{L}_{\mathrm{KD}}\big(z^{\mathrm{deep}}, z^{\mathrm{teacher}}\big), \quad \alpha = 0.75
+```
+
+> [!TIP]
+> 对 `z_fast` 保留 `0.25` 的蒸馏权重有两个预期作用：① 迫使前段 + 第 1 遍循环独立学成完备的拼音生成分布，保障端侧 Fast Path 搜索召回率；② 防止第 1 遍循环退化为空操作，迫使第 2 遍循环（`LoRA-1`）专注于修正第 1 遍留下的同音歧义残差。
 
 ### 3.2 Stage 2：多任务口语对齐 + 子词正则化（Colloquial Multi-Task + Subword Regularization）
 1. **数据配比升级（在 `colloq-c40` 基础上扩充）**：
    - **55% Task 模式 `[BOS, CTX] c [READ] k [OUT] y [EOS]`**：覆盖全拼（65%）、纯声母简拼（20%）、首音节全拼+后续简拼/混拼（15%）；重点补充 **4–10 字日常动宾、数量、指令短语** 及 **跨消息换行上下文 `single_bos_nl`**（模拟真实聊天连续发送场景，解决一代的多轮边界退化问题）。
    - **45% 纯 LM 模式 `[BOS] c y`**：保证同一个模型在无拼音先验重排与连打预测（Next-phrase prediction）上的流畅度，消除 Task 头与 LM 头之间的分布撕裂。
 2. **开启目标端 Subword Regularization（缓解少 Token 偏置）**：
-   - 训练阶段对目标汉字文本 $y$ 调用 SentencePiece 采样编码 `sp.encode(y, enable_sampling=True, alpha=0.15, nbest_size=4)`（仅作用于输出端 $y$，`keys` 保持确定性编码）。
+   - 训练阶段对目标汉字文本 $`y`$ 调用 SentencePiece 采样编码 `sp.encode(y, enable_sampling=True, alpha=0.15, nbest_size=4)`（仅作用于输出端 $`y`$，`keys` 保持确定性编码）。
    - 让模型在训练期接触同一短语的不同子词粒度切分，缓解推理阶段短 token 组合虚高 1–2 nats 的系统性偏差。
 
 ### 3.3 Stage 3：自动化同音难例挖掘与双头偏好微调（Phonetic Hard-Negative SimPO）
@@ -94,13 +98,25 @@ flowchart LR
 专门针对占比 82% 的池内排序错误（`RankErr`），增设一个极短周期（约 Stage 2 步数的 5%–10%，小学习率 `1e-5`）的**序列级对比微调阶段**：
 
 1. **全自动同音难例对构造（无需人工标注）**：
-   - 在大规模口语训练集（严禁使用任何评估集）上运行 Rime 词典解码 + Stage 2 模型生成，收集候选集 $\mathcal{C}(c, k)$；
-   - 筛选出 **Stage 2 模型或 Rime 排在首位的是错句 $y^-$，但真实目标为 $y^+$ 且教师模型满足 $\frac{1}{|y^+|}\log P_T(y^+\mid c) - \frac{1}{|y^-|}\log P_T(y^-\mid c) > \delta$**（过滤掉本身模棱两可的噪声句）的高价值同音难例四元组 $(c, k, y^+, y^-)$（规模 5 万–15 万对）。
+   - 在大规模口语训练集（严禁使用任何评估集）上运行 Rime 词典解码 + Stage 2 模型生成，收集候选集 $`\mathcal{C}(c, k)`$；
+   - 筛选出高价值同音难例四元组 $`(c, k, y^+, y^-)`$（规模 5 万–15 万对）：要求 Stage 2 模型或 Rime 排在首位的是错句 $`y^-`$、真实目标为 $`y^+`$，且教师模型满足以下间隔条件（过滤掉本身模棱两可的噪声句）：
+
+     ```math
+     \frac{1}{\lvert y^+ \rvert}\log P_T(y^+ \mid c) - \frac{1}{\lvert y^- \rvert}\log P_T(y^- \mid c) > \delta
+     ```
+
 2. **双头长度归一化间隔损失（Dual-Head Margin / SimPO + SFT 锚定）**：
-   同时在 Deep Path 的 Task 模式与 LM 模式下推开 $y^+$ 与 $y^-$ 的序列得分间隔：
-   $$r_{\text{joint}}(y) = \frac{1}{|y|^{\eta}} \Big(\log P_{\theta}^{\text{deep}}(y \mid c, k) + \lambda \log P_{\theta}^{\text{deep}}(y \mid c)\Big), \quad \eta = 0.7, \; \lambda = 1.1$$
-   $$\mathcal{L}_{\text{S3}} = -\log \sigma\!\Big(\beta \big(r_{\text{joint}}(y^+) - r_{\text{joint}}(y^-) - \gamma\big)\Big) + \mu \cdot \mathcal{L}_{\text{SFT}}(y^+)$$
-   - 其中 $\mu = 0.5$ 的正向 SFT 锚定项用于约束绝对对数概率校准（避免纯对比损失引起概率熵坍缩或长句退化）。
+   同时在 Deep Path 的 Task 模式与 LM 模式下推开 $`y^+`$ 与 $`y^-`$ 的序列得分间隔：
+
+   ```math
+   r_{\mathrm{joint}}(y) = \frac{1}{\lvert y \rvert^{\eta}} \Big(\log P_{\theta}^{\mathrm{deep}}(y \mid c, k) + \lambda \log P_{\theta}^{\mathrm{deep}}(y \mid c)\Big), \quad \eta = 0.7,\ \lambda = 1.1
+   ```
+
+   ```math
+   \mathcal{L}_{\mathrm{S3}} = -\log \sigma\Big(\beta \big(r_{\mathrm{joint}}(y^+) - r_{\mathrm{joint}}(y^-) - \gamma\big)\Big) + \mu \cdot \mathcal{L}_{\mathrm{SFT}}(y^+)
+   ```
+
+   - 其中 $`\mu = 0.5`$ 的正向 SFT 锚定项用于约束绝对对数概率校准（避免纯对比损失引起概率熵坍缩或长句退化）。
 
 ---
 
