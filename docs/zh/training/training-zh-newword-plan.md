@@ -192,3 +192,51 @@ These points were set with the code, before training, and are frozen from here o
     - B's context is the replaced partner sentence of the same class.
   - The test version is built with the same script (`--split test`) once Loop20M-v2 Phase 0d has frozen the r2 tests. The script refuses to build a test version from r1.
   - The frozen development split holds 146 sentence clusters (fewer than ~300; colloquial 97, public 49; PER 63, LOC 43, TERM 38, ORG 2; overlap screening over 161,684,216 training documents dropped 0 clusters): subset A has 146 sentences (870 inputs), B has 146 sentences (870 inputs), and O has 146 sentences (860 inputs), 1,740 inputs across A+B; the plan continues as registered.
+
+## Results (2026-12-06)
+
+### Stage 1: Replacement Lexicon and Slot Stores
+
+- **Replacement lexicon**: `f_rare = 45`; `LOC` common `3,292` / rare `14,035` / eval `1,853`, `ORG` `694` / `2,217` / `321`, `TERM` `1,978` / `103,048` / `11,682`, synthetic `eval_names` `2,000`.
+- **Four slot stores** (all passed the >=80% replacement share gate without tuning `slot_probability = 0.9` or `f_rare`):
+
+| store | pinyin replacement share | plain paragraph replacement share | `slot_context_reuse` |
+| --- | ---: | ---: | ---: |
+| `zh-slot-base-12k` | 89.9% (476,053 / 529,407) | 90.0% (443,571 / 492,683) | 13,040 |
+| `zh-slot-colloq-r1-12k` | 90.0% (572,844 / 636,373) | 90.0% (239,849 / 266,410) | 8,755 |
+| `zh-slot-colloq-r2-12k` | 89.9% (303,510 / 337,465) | 90.2% (127,391 / 141,168) | 4,366 |
+| `zh-slot-chat2-12k` | 90.0% (484,564 / 538,435) | 90.2% (188,698 / 209,249) | 6,243 |
+
+### Stage 2: 10,000 Updates and Development Evaluation
+
+All three arms continued from `colloq-c40` for 10,000 updates (`seed = 20261206`; validation `plain` loss / `full` loss: `nw-ctrl` `4.2755` / `0.2506`, `nw-s10` `4.2824` / `0.2531`, `nw-s20` `4.2900` / `0.2575`). Paired tests below are against `nw-ctrl` (λ = 1.6, sentence-cluster sign-flip).
+
+#### Primary Metric: `ime-pinyin-zh-newword-v1` (A+B / A / B)
+
+| arm | subset | inputs | rescored Top-1 (vs `nw-ctrl`, +/-, p) | new-word hit (vs `nw-ctrl`, +/-, p) |
+| --- | --- | ---: | --- | --- |
+| `nw-ctrl` | A+B | 1,740 | 14.7% | 32.0% |
+| `nw-ctrl` | A | 870 | 4.6% | 6.8% |
+| `nw-ctrl` | B | 870 | 24.7% | 57.1% |
+| `nw-s10` | A+B | 1,740 | 16.2% (+1.6, +43/−16, p = 0.0073) | 37.4% (+5.5, +106/−11, p = 5e-05) |
+| `nw-s10` | A | 870 | 5.5% (+0.9, +10/−2, p = 0.072) | 9.2% (+2.4, +23/−2, p = 0.0008) |
+| `nw-s10` | B | 870 | 26.9% (+2.2, +33/−14, p = 0.037) | 65.6% (+8.5, +83/−9, p = 5e-05) |
+| `nw-s20` | A+B | 1,740 | 17.0% (+2.4, +58/−17, p = 0.00065) | 38.2% (+6.2, +125/−17, p = 5e-05) |
+| `nw-s20` | A | 870 | 6.0% (+1.4, +14/−2, p = 0.023) | 9.4% (+2.6, +27/−4, p = 0.0009) |
+| `nw-s20` | B | 870 | 28.0% (+3.3, +44/−15, p = 0.0093) | 66.9% (+9.8, +98/−13, p = 5e-05) |
+
+#### Guards 1–3 and Reference Metrics
+
+| metric | inputs | `nw-ctrl` | `nw-s10` (vs `nw-ctrl`, +/-, p) | `nw-s20` (vs `nw-ctrl`, +/-, p) |
+| --- | ---: | ---: | --- | --- |
+| Guard 1: newword `o` rescored Top-1 | 860 | 29.5% | 28.6% (−0.9, +5/−13, p = 0.14, fail) | 28.6% (−0.9, +6/−14, p = 0.14, fail) |
+| Guard 2: colloquial dev self-rescored Top-1 | 4,552 | 42.6% | 42.3% (−0.3, +52/−65, p = 0.36, pass) | 42.0% (−0.6, +51/−77, p = 0.062, fail) |
+| Guard 3: public pinyin dev self-rescored Top-1 | 3,444 | 56.3% | 55.8% (−0.5, +60/−76, p = 0.32, pass) | 55.7% (−0.6, +69/−91, p = 0.21, fail) |
+| Reference: newword `o` new-word hit | 860 | 49.0% | 49.7% (+0.7, +18/−12, p = 0.49) | 49.4% (+0.5, +17/−13, p = 0.69) |
+| Reference: `ime-predict-zh-v1` track A Top-3 | 7,200 | 26.9% (1,940 / 7,200) | 26.9% (1,937 / 7,200) | 26.6% (1,917 / 7,200) |
+
+### Decision (Section 5)
+
+- Both `nw-s10` and `nw-s20` beat `nw-ctrl` significantly on the primary `ime-pinyin-zh-newword-v1` A+B rescored Top-1 metric (+1.6 and +2.4 points, p = 0.0073 and 0.00065).
+- `nw-s10` dropped 0.9 points on Guard 1 (exceeding the 0.5-point tolerance), and `nw-s20` dropped 0.9, 0.6, and 0.6 points on Guards 1–3 (all exceeding 0.5 points).
+- Neither arm cleared all guard gates, so no `-s2` run or local Guard 4 is executed. The plan closes per Section 5, leaving `colloq-c40` unchanged.
