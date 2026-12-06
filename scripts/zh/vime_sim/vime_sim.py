@@ -86,6 +86,7 @@ class Tuning:
     secondaryMargin: float = -2.0
     generation: bool = True       # simulator switch: pause generation on/off
     ranking: bool = True          # simulator switch: per-key model ranking on/off
+    lexiconBonus: float = 0.0     # experiment: + this x lexicon-covered characters on lm (see LEXICON)
 
     def update(self, spec):
         for item in filter(None, (spec or "").split(",")):
@@ -519,6 +520,86 @@ def decide_ranked(ranked_, lead, current, protected):
     return (picked, leads) if picked else None
 
 
+RIME_POOL_MAX = 4   # Rime sentences recorded for the pool; Tuning.rimePool above this is clamped
+
+
+LEXICON = set()     # experiment: words for Tuning.lexiconBonus (set by replay.py --lexicon)
+LEXICON_LENGTHS = ()
+
+
+def set_lexicon(words):
+    global LEXICON, LEXICON_LENGTHS
+    LEXICON = set(words)
+    LEXICON_LENGTHS = sorted({len(w) for w in LEXICON}, reverse=True)
+
+
+def lexicon_coverage(text):
+    """Characters of `text` inside some occurrence of a LEXICON word."""
+    covered = [False] * len(text)
+    for n in LEXICON_LENGTHS:
+        for i in range(len(text) - n + 1):
+            if text[i:i + n] in LEXICON:
+                covered[i:i + n] = [True] * n
+    return sum(covered)
+
+
+def decide_trace(p, t):
+    """The pause decision from a collect_pause() trace: (shown, leads, path) or None."""
+    if p is None or not p["gen"]:
+        return None
+    if t.lexiconBonus and LEXICON:
+        def lift(text, s):
+            return None if s is None else s + t.lexiconBonus * lexicon_coverage(text)
+        p = dict(p, lm=None if p["lm"] is None else
+                 [lift(g[0], s) for g, s in zip(p["gen"], p["lm"])] + p["lm"][len(p["gen"]):],
+                 current=lift(p["lead"], p["current"]) if p["lead"] is not None else p["current"],
+                 extras=[[x, task, n, k, lift(x, s)] for x, task, n, k, s in p["extras"]])
+    lead, protected = p["lead"], p["protected"]
+    if t.unified and lead is not None and (t.unifiedFullSyllables or not p["full"]):
+        if p["lm"] is None:
+            return None
+        pool = [Pooled(g[0], g[1], s, g[2], True) for g, s in zip(p["gen"], p["lm"])]
+        for x, task, n, k, s in p["extras"]:
+            if k < min(t.rimePool, RIME_POOL_MAX) and s is not None:
+                pool.append(Pooled(x, task, s, n, False))
+        pool = [m for m in pool if math.isfinite(m.model) and math.isfinite(m.task)]
+        d = decide_pool(pool, lead, protected or (t.toleranceGuard and p["tolerated"]), t)
+        return None if d is None else (d[0], d[1], "unified")
+    if p["lm"] is None:
+        return None
+    gen, lm = p["gen"], p["lm"]
+    rows = [(g[0], g[1], lm[i], g[1] + t.rescoreWeight * lm[i]) for i, g in enumerate(gen)]
+    rows = [rows[i] for i in sorted(range(len(rows)), key=lambda i: (-rows[i][3], i))]
+    d = decide_ranked(rows, lead, p["current"], protected)
+    return None if d is None else (d[0], d[1], "ranked")
+
+
+def finish(trace, t, race="generation"):
+    """Pause results raced and placed: the Outcome for one case."""
+    out = Outcome(shown=([trace["stitched"]] if trace["stitched"] else []) + trace["rime_texts"],
+                  lead_before=trace["lead_before"])
+    decision = decide_trace(trace["pause"], t) if t.generation else None
+    if decision is not None:
+        out.generated, out.generated_leads, out.path = decision
+    sentence = trace["sentence"]
+    sentence_leads = bool(sentence and sentence[1])
+    if race == "generation":
+        sentence_leads = sentence_leads and not out.generated_leads
+    else:
+        out.generated_leads = out.generated_leads and not sentence_leads
+    seen, corrections = set(), []
+    for text in ([sentence[0]] if sentence else []) + trace["words"]:
+        if text not in seen:
+            seen.add(text)
+            corrections.append(text)
+    corrections = corrections[:SHOWN_CORRECTIONS]
+    out.corrections, out.correction_leads = corrections, sentence_leads and sentence is not None
+    if out.generated or corrections:
+        out.shown = Simulator.place(trace["rime_texts"], trace["rime_lead"], out.generated, out.generated_leads,
+                                    corrections, out.correction_leads, trace["stitched"])
+    return out
+
+
 # ---------------------------------------------------------------- corrections
 
 WORD_LENGTHS, WORD_SYLLABLES, SHOWN_CORRECTIONS = range(4, 15), 4, 2
@@ -784,32 +865,18 @@ class Simulator:
         cands = last["candidates"]
         rime_texts = [cands[i]["text"] for i in order]
         lead_text = (stitched[0] if stitched_lead else (rime_texts[0] if rime_texts else None))
-        out = Outcome(shown=([stitched[0]] if stitched_lead else []) + rime_texts, lead_before=lead_text)
         if self.corrections:
             words = self.word_corrections(last)
             sentence = self.sentence_correction(last, cands, order, context)
         else:
             words, sentence = [], None
-        decision = self.pause(last, cands, order, stitched if stitched_lead else None, context) \
-            if self.t.generation else None
-        if decision is not None:
-            out.generated, out.generated_leads, out.path = decision
-        sentence_leads = bool(sentence and sentence[1])
-        if self.race == "generation":
-            sentence_leads = sentence_leads and not out.generated_leads
-        else:
-            out.generated_leads = out.generated_leads and not sentence_leads
-        seen, corrections = set(), []
-        for text in ([sentence[0]] if sentence else []) + words:
-            if text not in seen:
-                seen.add(text)
-                corrections.append(text)
-        corrections = corrections[:SHOWN_CORRECTIONS]
-        out.corrections, out.correction_leads = corrections, sentence_leads and sentence is not None
-        if out.generated or corrections:
-            out.shown = self.place(rime_texts, cands, order, out.generated, out.generated_leads,
-                                   corrections, out.correction_leads, stitched[0] if stitched_lead else None)
-        return out
+        trace = {"rime_texts": rime_texts, "lead_before": lead_text,
+                 "rime_lead": cands[order[0]]["text"] if order else None,
+                 "stitched": stitched[0] if stitched_lead else None,
+                 "words": words, "sentence": list(sentence) if sentence else None,
+                 "pause": self.collect_pause(last, cands, order, stitched if stitched_lead else None, context)
+                 if self.t.generation else None}
+        return finish(trace, self.t, self.race), trace
 
     def word_corrections(self, st):
         """scheduleCorrections + finishCorrections: up to two dictionary words one edit away."""
@@ -914,7 +981,9 @@ class Simulator:
             return c["genuine"], c["user"] or not c["sentence"]
         return None, c["user"]
 
-    def pause(self, st, cands, order, stitched, context):
+    def collect_pause(self, st, cands, order, stitched, context):
+        """Everything ChineseSentenceGeneration's decisions read, for any Tuning: generated sentences with
+        task and lm scores, plus the lead and up to RIME_POOL_MAX Rime sentences task-scored for the pool."""
         keys = st["input"]
         if len(keys) not in LETTERS or not all("a" <= c <= "z" for c in keys):
             return None
@@ -922,44 +991,38 @@ class Simulator:
         if lead_info is None:
             return None
         lead, protected = lead_info
-        t = self.t
         gen = self.generate(keys, context)
         if not gen:
             return None
-        if t.unified and lead is not None and (t.unifiedFullSyllables or not is_full_syllables(keys)):
-            prompt = [zh_search.BOS, zh_search.CTX] + (self.model.encode(context, MARKERS) or []) \
-                + [zh_search.READ] + self.model.sp.encode(keys) + [zh_search.OUT]
-            seen = {g[0] for g in gen}
-            extras = []
-            for text in [lead] + [cands[i]["genuine"] for i in order if cands[i]["covers"]][:t.rimePool]:
-                if text not in seen:
-                    seen.add(text)
-                    extras.append(text)
-            scored = [(x, s[0], s[1]) for x, s in zip(extras, self.model.task_scores(extras, prompt)) if s]
-            members = [(g[0], g[1], g[2], True) for g in gen] + [(x, s, n, False) for x, s, n in scored]
-            lm = self.model.scores(context, [m[0] for m in members])
-            if lm is None:
-                return None
-            pool = [Pooled(m[0], m[1], s, m[2], m[3]) for m, s in zip(members, lm)
-                    if math.isfinite(s) and math.isfinite(m[1])]
-            tolerated = t.toleranceGuard and self.lexicon.letter_spans(lead, keys) is None
-            d = decide_pool(pool, lead, protected or tolerated, t)
-            return None if d is None else (d[0], d[1], "unified")
         texts = [g[0] for g in gen]
         appended = lead is not None and lead not in texts
         lm = self.model.scores(context, texts + ([lead] if appended else []))
-        if lm is None:
-            return None
-        rows = [(g[0], g[1], lm[i], g[1] + t.rescoreWeight * lm[i]) for i, g in enumerate(gen)]
-        rows = [rows[i] for i in sorted(range(len(rows)), key=lambda i: (-rows[i][3], i))]
-        current = None if lead is None else (lm[-1] if appended else lm[texts.index(lead)])
-        d = decide_ranked(rows, lead, current, protected)
-        return None if d is None else (d[0], d[1], "ranked")
+        trace = {"keys": keys, "lead": lead, "protected": bool(protected), "full": is_full_syllables(keys),
+                 "gen": [list(g) for g in gen], "lm": lm, "current": None, "tolerated": False, "extras": []}
+        if lead is None or lm is None:
+            return trace
+        trace["current"] = lm[-1] if appended else lm[texts.index(lead)]
+        trace["tolerated"] = self.lexicon.letter_spans(lead, keys) is None
+        prompt = [zh_search.BOS, zh_search.CTX] + (self.model.encode(context, MARKERS) or []) \
+            + [zh_search.READ] + self.model.sp.encode(keys) + [zh_search.OUT]
+        seen, extras = set(texts), []
+        rime = [cands[i]["genuine"] for i in order if cands[i]["covers"]][:RIME_POOL_MAX]
+        for k, text in [(-1, lead)] + list(enumerate(rime)):
+            if text not in seen:
+                seen.add(text)
+                extras.append((k, text))
+        task = self.model.task_scores([x for _, x in extras], prompt)
+        for (k, x), s in zip(extras, task):
+            if s:
+                score = self.model.scores(context, [x])
+                trace["extras"].append([x, s[0], s[1], k, score[0] if score else None])
+        return trace
 
     @staticmethod
-    def place(rime_texts, cands, order, generated, gen_leads, corrections, corr_leads, stitched_text):
-        """ChineseCandidateList.slots: generated sentences, then corrections, then a stitched lead."""
-        lead_text = cands[order[0]]["text"] if order else None
+    def place(rime_texts, lead_text, generated, gen_leads, corrections, corr_leads, stitched_text):
+        """ChineseCandidateList.slots: generated sentences, then corrections, then a stitched lead.
+        lead_text = the first Rime candidate's display text (None when Rime shows nothing)."""
+        order = lead_text is not None
         slots = [("r", p, x) for p, x in enumerate(rime_texts)]
         if generated and order:
             moved = set(generated)
@@ -1027,12 +1090,16 @@ def main():
     ap.add_argument("--race", choices=("correction", "generation"), default="generation",
                     help="which pause result lands first when both would lead")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    ap.add_argument("--userdb", help="Rime user dictionary text (phrase<TAB>syllables<TAB>commits) merged "
+                                     "before Rime starts, like imported learned words / cell dictionaries")
     args = ap.parse_args()
 
     tuning = Tuning().update(args.tuning)
     server = wsl_path(Path(__file__).resolve().parent / "rime_server.py") if os.name == "nt" \
         else str(Path(__file__).resolve().parent / "rime_server.py")
     shell = f"cd {args.rime_home} && python3 {server} build/libvimerime.so RimeData"
+    if args.userdb:
+        shell += " " + (wsl_path(args.userdb) if os.name == "nt" else str(Path(args.userdb).resolve()))
     rime = RimeClient(["wsl", "-e", "bash", "-lc", shell] if os.name == "nt" else ["bash", "-lc", shell])
     model = Model(args.checkpoint, args.tokenizer, args.device)
     lexicon = Lexicon(rime.readings())
@@ -1051,10 +1118,13 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
     totals = {}
     started = time.time()
-    with open(out_dir / "cases.jsonl", "w", encoding="utf-8", newline="\n") as f:
+    with open(out_dir / "cases.jsonl", "w", encoding="utf-8", newline="\n") as f, \
+            open(out_dir / "traces.jsonl", "w", encoding="utf-8", newline="\n") as tf:
         for n, (r, kind, keys) in enumerate(todo, 1):
-            o = sim.run(keys, r.get("context", ""))
+            o, trace = sim.run(keys, r.get("context", ""))
             target = r["text"]
+            tf.write(json.dumps({"id": r["id"], "kind": kind, "input": keys, "target": target, "trace": trace},
+                                ensure_ascii=False) + "\n")
             rank = next((k + 1 for k, x in enumerate(o.shown) if x == target), None)
             row = {"id": r["id"], "kind": kind, "input": keys, "rank": rank, "top": o.shown[:5],
                    "lead_before": o.lead_before, "generated": o.generated, "generated_leads": o.generated_leads,
@@ -1071,7 +1141,7 @@ def main():
                 print(f"{n}/{len(todo)} {time.time() - started:.0f}s", file=sys.stderr, flush=True)
     rime.close()
     summary = {"checkpoint": str(args.checkpoint), "tuning": vars(tuning), "correction": vars(correction),
-               "corrections": not args.no_corrections, "race": args.race, "kinds": args.kinds,
+               "corrections": not args.no_corrections, "race": args.race, "userdb": args.userdb, "kinds": args.kinds,
                "seconds": round(time.time() - started, 1), "groups": {
                    g: dict(s, top1_rate=round(s["top1"] / s["n"], 4), top3_rate=round(s["top3"] / s["n"], 4),
                            before1_rate=round(s["before1"] / s["n"], 4)) for g, s in totals.items()}}

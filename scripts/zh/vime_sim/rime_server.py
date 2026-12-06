@@ -7,7 +7,11 @@ simplification on, traditionalization off, 60 candidates per snapshot, completio
 the syllables typed plus two dropped (RimeEngine.completionFits). The user directory is a fresh
 temporary folder and nothing is ever committed, so nothing is learned between queries.
 
-    python3 rime_server.py LIBVIMERIME RIMEDATA_DIR
+    python3 rime_server.py LIBVIMERIME RIMEDATA_DIR [USERDB_TEXT]
+
+USERDB_TEXT, a Rime user dictionary export ("phrase<TAB>syllables<TAB>commits" lines), is merged
+into the fresh user dictionary before the engine starts, as ChineseLearnedWords.applyPending does
+for learned words and cell dictionaries.
 
 One JSON request per stdin line, one JSON reply per stdout line:
     {"op": "type", "keys": "nihao"}    snapshots after each key, typed one by one from empty
@@ -81,7 +85,15 @@ def main():
     lib.vime_rime_character_readings.argtypes = [C.c_char_p]
     lib.vime_rime_character_readings.restype = C.c_void_p
     lib.vime_rime_string_free.argtypes = [C.c_void_p]
+    lib.vime_rime_userdb_import.argtypes = [C.c_char_p, C.c_char_p, C.c_char_p]
+    lib.vime_rime_userdb_import.restype = C.c_int32
     user = tempfile.mkdtemp(prefix='vime-rime-user-')
+    if len(sys.argv) > 3:
+        n = lib.vime_rime_userdb_import(os.path.join(user, 'vime_pinyin.userdb').encode(), b'vime_pinyin',
+                                        sys.argv[3].encode())
+        if n < 0:
+            raise SystemExit('vime_rime_userdb_import failed')
+        print(f'imported {n} userdb lines', file=sys.stderr, flush=True)
     if not lib.vime_rime_start(sys.argv[2].encode(), user.encode()):
         raise SystemExit('vime_rime_start failed')
 
