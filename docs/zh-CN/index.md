@@ -53,7 +53,7 @@
 | [键盘错字计划](zh/training/training-zh-typo-plan.md) | 新增 `typo` 拼音任务（公开文本上的 26 键编辑）、按实际按键的 task mode 打分、导出附带校准参数、公开 `ime-typo-zh-v1` 评测集；20M 加/不加两臂；2026-11-19 结果：typo 臂未通过，继续用 LM 规则（[报告](zh/reports/zh-typo-eval-20261119/report.md)） |
 | [v2-20m 口语后训练计划](zh/training/training-zh-colloq-plan.md) | 在 `kd-cont` 上通过 `[[data.extra]]` 混入经过筛查的口语文本（export-r1 聊天段落、豆瓣、MMChat、贴吧）；ctrl / c10 / c20 / c10-hard（口语只用交叉熵）四臂；判定看口语拼音集 `ime-pinyin-zh-colloq-v1` 是否显著高于 ctrl，公开拼音集和 Standard 守门 |
 | [20M Arch2 Loop Transformer 八臂消融](zh/reports/loop20m-ablation-20261130/record.md) | 2026-11-30 探索性八臂 Arch2 + 循环结构消融（`a0`–`a7`，50% 预训练 + 45K KD，仅开发集，不替代现网）：窄深无循环 `a1_deep_l18` 半预算追平 `ref-kd-base`（53.8 对 53.9，Standard 93.61%），循环结构相对 `a1` 无质量优势，`a7` 在 PyTorch GPU 端可复用 KV；E1 证实 Predict 退化源于中部 `EOS -> BOS`（切为 `single_bos_nl` 后全部恢复至 15.6%–16.2%） |
-| [下一代 Loop20M-v2 架构设计与研发计划](zh/training/training-zh-loop20m-v2-plan.md) | 2026-12-04 训练前设计与分阶段计划：中段局部循环 + 单向相邻 rank-16 LoRA、共享权重双出口（`kvbatch-v5`：搜索走 1 遍快路径、精排走 2 遍深路径）、四个 ~20M 候选臂（`b0`–`b3`）、三阶段双出口蒸馏 + 口语多任务与目标端子词正则化 + 同音难例双头 SimPO，以及 iPhone 13 Pro 内存与延迟硬门禁（常驻 ≤ 66 MiB、峰值 ≤ 88 MiB、`score16` ≤ 26.5 ms） |
+| [下一代 Loop20M-v2 架构设计与研发计划](zh/training/training-zh-loop20m-v2-plan.md) | 2026-12-04 起草、2026-12-06 训练前修订：主线改为无循环窄深结构（`b0_arch2_l12`，`a1_deep_l18` 为锚点），循环双出口只留 `b2` 一组探索；训练前先用随机权重导出 `kvbatch-v5` 上真机摸底；Stage 3 同音难例 SimPO 先在现网 `c40` 上做，奖励等于部署打分；少 token 偏置先试每 token 常数 β；进入确认的结构至少 2 个 seed；新建并冻结 r2 口语与公开拼音 test；iPhone 13 Pro 内存、延迟与冷启动门禁；日文继续用 v6 |
 
 ### 桌面模型：200M 与 800M
 
