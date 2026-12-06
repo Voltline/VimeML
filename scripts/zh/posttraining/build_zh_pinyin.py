@@ -6,6 +6,7 @@ Formal runs read the frozen export and write configs/zh/data-zh-pinyin.toml's ou
 usage:
   python -I -X utf8 scripts/zh/posttraining/build_zh_pinyin.py
   python -I -X utf8 scripts/zh/posttraining/build_zh_pinyin.py --config configs/zh/data-zh-pinyin-r2.toml
+  python -I -X utf8 scripts/zh/posttraining/build_zh_pinyin.py --config configs/zh/data-zh-slot-base.toml
   python -I -X utf8 scripts/zh/posttraining/build_zh_pinyin.py --smoke --max-row-groups 1 --output OUT
 """
 import argparse
@@ -46,6 +47,10 @@ def main():
     config["readings"] = str(ROOT / config["readings"])
     if "pools_dir" in config:
         config["pools_path"] = str(ROOT / config["pools_dir"] / "pools.json")
+    if "slot" in config:
+        if not config["slot"].get("lexicon_sha256"):
+            parser.error("slot.lexicon_sha256 is empty: build the lexicon (build_zh_slot_lexicon.py) and record it")
+        config["slot"] = dict(config["slot"], lexicon=str(ROOT / config["slot"]["lexicon"]))
     if args.workers:
         config["workers"] = args.workers
     manifest = build(config, export, args.output or formal, public, args.max_row_groups)

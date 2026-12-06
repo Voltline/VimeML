@@ -50,16 +50,41 @@ class ReadingTable:
         entries = self.words.get(char)
         return entries[0][0][0] if entries else None
 
-    def segment(self, run):
-        """[(start, end, syllables)] covering run, or None if any character is untypeable."""
+    def segment(self, run, forced=()):
+        """[(start, end, syllables)] covering run, or None if any character is untypeable.
+
+        forced: [(start, end, syllables)] in run coordinates, disjoint, one syllable per character.
+        Each is taken as one segment with its given readings (a word the dictionary may not hold),
+        and no dictionary word crosses its ends; the rest is segmented as usual."""
         n = len(run)
+        fixed = {}
+        for start, end, syllables in forced:
+            if not (0 <= start < end <= n) or len(syllables) != end - start:
+                raise ValueError("forced segment out of range or with a reading per character missing")
+            fixed[start] = (end, list(syllables))
+        # cap[i]: a dictionary word starting at i may not end past the next forced start
+        cap, nearest = [n] * (n + 1), n
+        for i in range(n, -1, -1):
+            if i in fixed:
+                nearest = i
+            cap[i] = nearest
+        cover = 0
+        for start in sorted(fixed):
+            if start < cover:
+                raise ValueError("forced segments overlap")
+            cover = fixed[start][0]
         score = [-math.inf] * (n + 1)
         back = [None] * (n + 1)
         score[0] = 0.0
         for i in range(n):
             if score[i] == -math.inf:
                 continue
-            for j in range(i + 1, min(n, i + self.max_word) + 1):
+            if i in fixed:
+                end = fixed[i][0]
+                if score[i] > score[end]:
+                    score[end], back[end] = score[i], i
+                continue
+            for j in range(i + 1, min(n, i + self.max_word, cap[i]) + 1):
                 entry = self.best.get(run[i:j])
                 if entry is None:
                     continue
@@ -71,6 +96,6 @@ class ReadingTable:
         out, j = [], n
         while j > 0:
             i = back[j]
-            out.append((i, j, self.best[run[i:j]][0]))
+            out.append((i, j, fixed[i][1] if i in fixed else self.best[run[i:j]][0]))
             j = i
         return out[::-1]

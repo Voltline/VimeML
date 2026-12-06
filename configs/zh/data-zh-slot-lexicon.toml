@@ -1,0 +1,28 @@
+# Replacement lexicon for the new-word slot stores (docs/zh-CN/zh/training/training-zh-newword-plan.md, 2.2),
+# built by scripts/zh/posttraining/build_zh_slot_lexicon.py from slot-word counts over the train documents of the
+# four slot stores (the same selection each store reads).
+output_dir = "artifacts/training-data/zh-slot-lexicon"
+
+[sources]
+base = "configs/zh/data-zh-slot-base.toml"
+colloq-r1 = "configs/zh/data-zh-slot-colloq-r1.toml"
+colloq-r2 = "configs/zh/data-zh-slot-colloq-r2.toml"
+chat2 = "configs/zh/data-zh-slot-chat2.toml"
+
+[settings]
+# 0: f_rare is the count at which n words, going down by count, first cover common_token_share of n-word tokens;
+# words counted below f_rare are rare (n words below it are TERM slots)
+f_rare = 0
+common_token_share = 0.95
+# corpus words counted fewer times are not used (jieba HMM fragments)
+min_count = 3
+common_reading_share = 0.05
+# synthetic names: 小X / 老X / X总 share, one-character given names share
+title_share = 0.1
+single_given_share = 0.3
+# given-name characters: counted at least this often in corpus PER words, at most given_max of them
+given_min_count = 20
+given_max = 1500
+# held-out synthetic names for the new-word set
+eval_names = 2000
+name_seed = "zh-slot-names-v1"

@@ -168,4 +168,26 @@ This plan does not depend on a new architecture and can run before or alongside 
 
 ## Deviations
 
-(Deviations after training starts are recorded here.)
+### Implementation details fixed before training (2026-12-06, with the code)
+
+These points were set with the code, before training, and are frozen from here on:
+
+- **Four slot stores**: `zh_pinyin_data` reads one export per build, so each c40 source gets its own slot store (`data-zh-slot-{base,colloq-r1,colloq-r2,chat2}.toml`). Each enters as its own `ce_only` `[[data.extra]]` rather than as one combined store. Slot samples per update are split by c40's source shares:
+  - `nw-s10`: 31 / 8 / 5 / 8 (52 in all);
+  - `nw-s20`: 62 / 16 / 10 / 16 (104 in all).
+
+  c40's own sources are scaled down so every kind keeps c40's per-update total.
+- **Slot store content**:
+  - only simplified paragraphs that hold a slot, written to the plain, full, mixed and initials stores (no error);
+  - `slot_probability = 0.9`, `max_slots = 2`, `rare_share = 0.7`;
+  - the base source reads 15% of its documents (`document_share`, by `doc_hash(label/slot, id)`), and the colloquial and chat sources read all of theirs;
+  - counting and the store build read the same documents.
+- **`f_rare` by rule**: going down the `n` words by count, `f_rare` is the count of the word at which the cumulative token share first reaches 95%, and at least 2. Words counted at least that often are common, and the rest are rare. Lexicon words need at least 3 occurrences (`min_count`), since rarer ones are mostly jieba HMM fragments.
+- **Replacement rules**: a new word may not already occur in the paragraph or contain the old word. Given-name characters exclude pronouns, function words, numerals, and kinship and title characters (`GIVEN_STOP`).
+- **New-word set**:
+  - One slot word (every occurrence) is replaced per sentence. `LOC` / `ORG` / `TERM` use only the rare tier of the held-out words, and `PER` uses the held-out synthetic names.
+  - Subsets A, B and O share the target sentence and the cluster id:
+    - O is the original sentence, which is guard 1;
+    - A and O carry no context;
+    - B's context is the replaced partner sentence of the same class.
+  - The test version is built with the same script (`--split test`) once Loop20M-v2 Phase 0d has frozen the r2 tests. The script refuses to build a test version from r1.

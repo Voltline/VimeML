@@ -90,8 +90,11 @@ class Pinyin:
                 return rng.randint(low, high)
         return self.lengths[-1][1]
 
-    def span(self, rng, text, require=None):
-        """(run start, run text, segments, span start, span end) in run coordinates, or None."""
+    def span(self, rng, text, require=None, forced=()):
+        """(run start, run text, segments, span start, span end) in run coordinates, or None.
+
+        forced: [(start, end, syllables)] in text coordinates (zh_readings.ReadingTable.segment);
+        those inside the chosen run are taken as segments with their readings."""
         runs = [m for m in HAN_RUN.finditer(text)]
         if require is not None:
             runs = [m for m in runs if m.start() <= require[0] and require[1] <= m.end()]
@@ -106,7 +109,8 @@ class Pinyin:
         else:
             run = max(runs, key=lambda m: m.end() - m.start())
         run_text = run.group()
-        segments = self.table.segment(run_text)
+        inside = [(a - run.start(), b - run.start(), r) for a, b, r in forced if run.start() <= a and b <= run.end()]
+        segments = self.table.segment(run_text, inside) if inside else self.table.segment(run_text)
         if segments is None:
             return None
         bounds = [0] + [b for _, b, _ in segments]
@@ -211,9 +215,9 @@ class Pinyin:
 
     # ---- sample --------------------------------------------------------------------
 
-    def sample(self, rng, text, kind, require=None):
-        """(context, keys, output, info) or None. text is one paragraph or utterance."""
-        found = self.span(rng, text, require)
+    def sample(self, rng, text, kind, require=None, forced=()):
+        """(context, keys, output, info) or None. text is one paragraph or utterance; forced as in span()."""
+        found = self.span(rng, text, require, forced)
         if found is None:
             return None
         run_start, run_text, segments, start, end = found
