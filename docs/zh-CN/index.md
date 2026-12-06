@@ -54,6 +54,7 @@
 | [v2-20m 口语后训练计划](zh/training/training-zh-colloq-plan.md) | 在 `kd-cont` 上通过 `[[data.extra]]` 混入经过筛查的口语文本（export-r1 聊天段落、豆瓣、MMChat、贴吧）；ctrl / c10 / c20 / c10-hard（口语只用交叉熵）四臂；判定看口语拼音集 `ime-pinyin-zh-colloq-v1` 是否显著高于 ctrl，公开拼音集和 Standard 守门 |
 | [20M Arch2 Loop Transformer 八臂消融](zh/reports/loop20m-ablation-20261130/record.md) | 2026-11-30 探索性八臂 Arch2 + 循环结构消融（`a0`–`a7`，50% 预训练 + 45K KD，仅开发集，不替代现网）：窄深无循环 `a1_deep_l18` 半预算追平 `ref-kd-base`（53.8 对 53.9，Standard 93.61%），循环结构相对 `a1` 无质量优势，`a7` 在 PyTorch GPU 端可复用 KV；E1 证实 Predict 退化源于中部 `EOS -> BOS`（切为 `single_bos_nl` 后全部恢复至 15.6%–16.2%） |
 | [下一代 Loop20M-v2 架构设计与研发计划](zh/training/training-zh-loop20m-v2-plan.md) | 2026-12-04 起草、2026-12-06 训练前修订：主线改为无循环窄深结构（`b0_arch2_l12`，`a1_deep_l18` 为锚点），循环双出口只留 `b2` 一组探索；训练前先用随机权重导出 `kvbatch-v5` 上真机摸底；Stage 3 同音难例 SimPO 先在现网 `c40` 上做，奖励等于部署打分；少 token 偏置先试每 token 常数 β；进入确认的结构至少 2 个 seed；新建并冻结 r2 口语与公开拼音 test；iPhone 13 Pro 内存、延迟与冷启动门禁；日文继续用 v6 |
+| [新词槽位替换增强计划](zh/training/training-zh-newword-plan.md) | 2026-12-06 起草，训练前提交：在 `colloq-c40` 上继续训练，用 jieba 标出人名、地名、机构名、术语槽位，换成同类词（合成人名、语料罕见词，另留评测专用词），上下文同词同换，纯文本与拼音样本都做，`ce_only`；`nw-ctrl` / `nw-s10` / `nw-s20` 三臂各 1 万次更新，胜出臂加第二个 seed；主指标是新词 development 集（无上下文 / 上文提及），守门为原句、口语集与公开拼音集 development，以及本地 Vime 复刻上的同音干扰词库；只换模型，不改客户端 |
 
 ### 桌面模型：200M 与 800M
 
