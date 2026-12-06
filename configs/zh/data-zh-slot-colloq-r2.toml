@@ -44,7 +44,7 @@ common_reading_share = 0.05
 # zh_slot lexicon from scripts/zh/posttraining/build_zh_slot_lexicon.py (counts over the four slot stores' train
 # documents); lexicon_sha256 is recorded once the lexicon is built, before any slot store is built.
 lexicon = "artifacts/training-data/zh-slot-lexicon/lexicon.json"
-lexicon_sha256 = ""
+lexicon_sha256 = "8acb939959b045d0bc841a25ed67f2fbb566a0cd5c91780f65f8222abc5a32e1"
 # a paragraph with a slot is replaced with this probability (at most max_slots slot words, every occurrence each)
 slot_probability = 0.9
 max_slots = 2

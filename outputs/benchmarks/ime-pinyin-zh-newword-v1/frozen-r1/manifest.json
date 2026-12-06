@@ -1,0 +1,78 @@
+{
+ "version": "ime-pinyin-zh-newword-v1-r1",
+ "seed": 20261206,
+ "split": "development",
+ "sources": {
+  "colloq": {
+   "frozen": "outputs/benchmarks/ime-pinyin-zh-colloq-v1/frozen-r1",
+   "manifest_sha256": "f94a76df52a31805bccd028e41518ffab2673c8c5367707d7ed758d0c3e88c21"
+  },
+  "public": {
+   "frozen": "outputs/benchmarks/ime-pinyin-zh-v1/frozen-r1",
+   "manifest_sha256": "19133b0afaed162034277fe3bbe72b195b46a101462c65697a1a1ec64589248f"
+  }
+ },
+ "lexicon_sha256": "8acb939959b045d0bc841a25ed67f2fbb566a0cd5c91780f65f8222abc5a32e1",
+ "readings_sha256": "3a1654cd5ce20ecacd88046186c34ad87e748a494f7078f23c1ad15492eb0c8a",
+ "jieba": "0.42.1",
+ "eval_tiers": [
+  "rare"
+ ],
+ "build": {
+  "no_slot": 1202,
+  "replaced_LOC": 43,
+  "replaced_ORG": 2,
+  "replaced_PER": 63,
+  "replaced_TERM": 38,
+  "with_partner": 146
+ },
+ "overlap": {
+  "min_len": 8,
+  "corpus_docs": 161684216,
+  "screened": {
+   "development/message": 183,
+   "development/run": 183
+  },
+  "dropped_clusters": 0
+ },
+ "counts": {
+  "a/class-LOC": 43,
+  "a/class-ORG": 2,
+  "a/class-PER": 63,
+  "a/class-TERM": 38,
+  "a/colloq": 97,
+  "a/inputs": 870,
+  "a/public": 49,
+  "a/repeated-slot": 1,
+  "a/sentences": 146,
+  "a/tier-eval": 63,
+  "a/tier-rare": 83,
+  "b/class-LOC": 43,
+  "b/class-ORG": 2,
+  "b/class-PER": 63,
+  "b/class-TERM": 38,
+  "b/colloq": 97,
+  "b/inputs": 870,
+  "b/public": 49,
+  "b/repeated-slot": 1,
+  "b/sentences": 146,
+  "b/tier-eval": 63,
+  "b/tier-rare": 83,
+  "o/class-LOC": 43,
+  "o/class-ORG": 2,
+  "o/class-PER": 63,
+  "o/class-TERM": 38,
+  "o/colloq": 97,
+  "o/inputs": 860,
+  "o/public": 49,
+  "o/repeated-slot": 1,
+  "o/sentences": 146,
+  "o/tier-original": 146
+ },
+ "labels": "pinyin-set sentences with one slot word replaced by a held-out lexicon word (readings: the record's syllables outside the slot, the lexicon's inside); keys as ime-pinyin-zh-v1",
+ "sha256": {
+  "development.jsonl": "ee9edbbba1fe254014d020584e536c31514d8854ce857b620a056d8d19c5a400",
+  "development-contexts.jsonl": "5fbf388d3c251b75066b4ed55ca36c1676317aebf75d31b7adb86cf0d3583824"
+ },
+ "python": "3.12.15"
+}

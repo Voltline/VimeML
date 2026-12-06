@@ -41,25 +41,25 @@ mix = { plain = 22, full = 13, mixed = 18, initials = 13, error = 5 }
 
 [[data.extra]]
 directory = "artifacts/training-data/zh-slot-base-12k"
-manifest_sha256 = ""
+manifest_sha256 = "93c12040d17c0d08b1d787d581c0f0126302af6127122520851439be32a99311"
 mix = { plain = 11, full = 6, mixed = 8, initials = 6 }
 ce_only = true
 
 [[data.extra]]
 directory = "artifacts/training-data/zh-slot-colloq-r1-12k"
-manifest_sha256 = ""
+manifest_sha256 = "cc4c998ba9930b5f03e9c2a6132611580c2467da3517486f7d4d7448f26174b1"
 mix = { plain = 3, full = 2, mixed = 2, initials = 1 }
 ce_only = true
 
 [[data.extra]]
 directory = "artifacts/training-data/zh-slot-colloq-r2-12k"
-manifest_sha256 = ""
+manifest_sha256 = "0828228f2887f4e2f53b982a9be929402e8b3d6130e99e34c08e4a5ac81f4b6f"
 mix = { plain = 2, full = 1, mixed = 1, initials = 1 }
 ce_only = true
 
 [[data.extra]]
 directory = "artifacts/training-data/zh-slot-chat2-12k"
-manifest_sha256 = ""
+manifest_sha256 = "c9baa41c0acd60010193933dbe1b316c1ff25b275061ac45fe349a700e10a536"
 mix = { plain = 3, full = 2, mixed = 2, initials = 1 }
 ce_only = true
 

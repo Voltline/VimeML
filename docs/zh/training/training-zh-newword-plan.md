@@ -191,3 +191,4 @@ These points were set with the code, before training, and are frozen from here o
     - A and O carry no context;
     - B's context is the replaced partner sentence of the same class.
   - The test version is built with the same script (`--split test`) once Loop20M-v2 Phase 0d has frozen the r2 tests. The script refuses to build a test version from r1.
+  - The frozen development split holds 146 sentence clusters (fewer than ~300; colloquial 97, public 49; PER 63, LOC 43, TERM 38, ORG 2; overlap screening over 161,684,216 training documents dropped 0 clusters): subset A has 146 sentences (870 inputs), B has 146 sentences (870 inputs), and O has 146 sentences (860 inputs), 1,740 inputs across A+B; the plan continues as registered.
