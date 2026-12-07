@@ -106,3 +106,61 @@ No 12K tokenizer changes, no Rime C++ changes, no 200M teacher retraining, no `t
 ## Deviations
 
 - **Pre-training `real_hit` held-out isolation fix (2026-12-07, before any training)**: During the initial Stage 1 CPU store build, the `preview.jsonl` isolation gate caught natural paragraph words belonging to `zh_slot`'s 10% `eval` hash split entering `real_hit` prompt headers (`2 / 1 / 1 / 0` preview rows across the four stores; synthetic evaluation names and `slot_hit`/`noise_only` distractor headers had `0` leaks). Before any training began, `DistractorBank.is_heldout` and `zh_pinyin_data._lexicon` were updated so `real_hit` candidates and `lexicon`-mode synthetic names strictly exclude `eval_words` and `zh_slot.is_eval(w)` (falling back to `noise_only` when a paragraph contains only held-out slot words), unit tests were expanded accordingly, stale Stage 1 outputs were removed, and all four `zh-lex-*-12k` stores were rebuilt cleanly on CPU.
+
+---
+
+## Results (2026-12-07)
+
+### Stage 1: Lexicon-Prompt Stores and Evaluation User Lexicons
+
+All four `zh-lex-*-12k` stores passed the mix gates (`hit` in `0.55–0.75`, `noise_only` in `0.25–0.45`) with `0` held-out evaluation words in `preview.jsonl`:
+
+| store | train examples (`plain / full / mixed / initials`) | `hit` share (`slot_hit + real_hit`) | `noise_only` share | preview leaks |
+| --- | --- | ---: | ---: | ---: |
+| `zh-lex-base-12k` | `552,440 / 175,635 / 176,087 / 176,365` | `61.6%` (`396,339 + 269,285`) | `38.4%` (`414,903`) | `0` |
+| `zh-lex-colloq-r1-12k` | `273,116 / 210,868 / 211,320 / 212,003` | `62.9%` (`333,501 + 237,582`) | `37.1%` (`336,224`) | `0` |
+| `zh-lex-colloq-r2-12k` | `142,334 / 111,716 / 112,277 / 112,272` | `63.2%` (`177,048 + 125,502`) | `36.8%` (`176,049`) | `0` |
+| `zh-lex-chat2-12k` | `199,517 / 178,199 / 179,602 / 179,166` | `62.9%` (`281,204 + 181,840`) | `37.1%` (`273,440`) | `0` |
+
+Frozen development userdbs: `newword-userdb` (`1,000` words: `145` targets, `200` `O` homophones, `655` held-out fillers); `colloq-hit` (`140` words); `colloq-noise` (`692` words; `137` of `770` colloquial sentences / `814` inputs contain a matching hit word).
+
+### Stage 2: 10,000 Updates and Development Evaluation
+
+Both `lex-p15` and `lex-p25` finished `10,000` updates from `colloq-c40` (`seed = 20261206`; validation `plain` / `full` loss: `nw-ctrl` `4.2755` / `0.2506`, `lex-p15` `4.2809` / `0.2492`, `lex-p25` `4.2849` / `0.2492`). All paired comparisons below are against unprompted `nw-ctrl` (λ = 1.6, sentence-cluster sign-flip).
+
+#### Primary Metric: `ime-pinyin-zh-newword-v1` with `newword-userdb`
+
+| arm | userdb | subset | inputs | rescored Top-1 (vs unprompted `nw-ctrl`, +/−, p) | new-word hit (vs unprompted `nw-ctrl`, +/−, p) |
+| --- | --- | --- | ---: | --- | --- |
+| `nw-ctrl` | none | `A+B` | 1,740 | `14.7%` | `32.0%` |
+| `nw-ctrl` | none | `A` | 870 | `4.6%` | `6.8%` |
+| `nw-ctrl` | none | `B` | 870 | `24.7%` | `57.1%` |
+| `nw-ctrl` | `newword-userdb` | `A+B` | 1,740 | `18.0%` (`+3.3`, `+117/−59`, `p = 0.0007`) | `46.3%` (`+14.4`, `+315/−65`, `p = 5e-05`) |
+| `lex-p15` | `newword-userdb` | `A+B` | 1,740 | `28.5%` (`+13.9`, `+277/−36`, `p = 5e-05`) | `72.9%` (`+40.9`, `+735/−23`, `p = 5e-05`) |
+| `lex-p15` | `newword-userdb` | `A` | 870 | `28.7%` (`+24.1`, `+213/−3`, `p = 5e-05`) | `70.1%` (`+63.3`, `+552/−1`, `p = 5e-05`) |
+| `lex-p15` | `newword-userdb` | `B` | 870 | `28.3%` (`+3.6`, `+64/−33`, `p = 0.023`) | `75.6%` (`+18.5`, `+183/−22`, `p = 5e-05`) |
+| `lex-p25` | `newword-userdb` | `A+B` | 1,740 | `29.7%` (`+15.1`, `+292/−30`, `p = 5e-05`) | `74.1%` (`+42.2`, `+750/−16`, `p = 5e-05`) |
+| `lex-p25` | `newword-userdb` | `A` | 870 | `29.8%` (`+25.2`, `+224/−5`, `p = 5e-05`) | `71.0%` (`+64.3`, `+559/−0`, `p = 5e-05`) |
+| `lex-p25` | `newword-userdb` | `B` | 870 | `29.7%` (`+4.9`, `+68/−25`, `p = 0.0008`) | `77.2%` (`+20.1`, `+191/−16`, `p = 5e-05`) |
+
+By class (`A+B`): `lex-p15` / `lex-p25` reach rescored Top-1 `33.9%` / `35.1%` on `PER` (new-word hit `91.1%` / `91.7%`), `28.5%` / `29.7%` on `LOC` (`68.2%` / `68.9%`), `19.2%` / `20.5%` on `TERM` (`47.5%` / `50.0%`), and `33.3%` / `33.3%` on `ORG` (`70.8%` / `83.3%`).
+
+#### Guards 1–4a and Reference Metrics (vs Unprompted `nw-ctrl`)
+
+| metric | inputs | `nw-ctrl` (empty) | `nw-ctrl` (zero-shot prompted) | `lex-p15` | `lex-p25` |
+| --- | ---: | ---: | --- | --- | --- |
+| Guard 1: `newword` `o` (empty) | 860 | `29.5%` | — | `29.4%` (`−0.1`, `+8/−9`, `p = 1.0`, pass) | `30.0%` (`+0.5`, `+11/−7`, `p = 0.51`, pass) |
+| Guard 2: `colloq` dev (empty) | 4,552 | `42.6%` | — | `42.4%` (`−0.2`, `+53/−61`, `p = 0.58`, pass) | `41.9%` (`−0.6`, `+58/−87`, `p = 0.047`, fail) |
+| Guard 3: `public` dev (empty) | 3,444 | `56.3%` | — | `56.3%` (`−0.0`, `+68/−69`, `p = 1.0`, pass) | `56.0%` (`−0.3`, `+73/−85`, `p = 0.49`, pass) |
+| Guard 4a: `colloq` + `colloq-noise` | 4,552 | `42.6%` | `30.4%` (`−12.2`, `p = 5e-05`) | `34.6%` (`−8.0`, `+77/−439`, `p = 5e-05`, fail) | `34.4%` (`−8.2`, `+76/−450`, `p = 5e-05`, fail) |
+| Guard 4a: `newword` `o` + `newword-userdb` | 860 | `29.5%` | `18.8%` (`−10.7`, `p = 5e-05`) | `24.7%` (`−4.9`, `+24/−66`, `p = 0.0017`, fail) | `24.7%` (`−4.9`, `+18/−60`, `p = 0.0011`, fail) |
+| Ref: `newword` `A+B` (empty) | 1,740 | `14.7%` | — | `15.7%` (`+1.1`, `p = 0.069`) | `16.0%` (`+1.4`, `p = 0.020`) |
+| Ref: `colloq` + `colloq-hit` (all) | 4,552 | `42.6%` | `39.4%` (`−3.2`, `p = 5e-05`) | `41.8%` (`−0.8`, `+155/−191`, `p = 0.19`) | `41.6%` (`−1.0`, `+153/−197`, `p = 0.10`) |
+| Ref: `colloq` + `colloq-hit` (hit subset) | 814 | `24.4%` | `30.3%` (`+5.9`, `p = 0.0003`) | `32.9%` (`+8.5`, `+88/−19`, `p = 0.00015`) | `31.9%` (`+7.5`, `+84/−23`, `p = 0.00025`) |
+| Ref: `ime-predict-zh-v1` Track A Top-3 | 7,200 | `26.9%` (`1,940`) | — | `26.7%` (`1,920`) | `26.8%` (`1,932`) |
+
+### Decision (Section 6)
+
+- Prompted primary `A+B` Top-1 rises significantly above unprompted `nw-ctrl` (`+13.9` / `+15.1` points, new-word hit `+40.9` / `+42.2`, `p = 5e-05`), and `lex-p15` clears empty-prompt Guards 1–3 (`lex-p25` fails Guard 2 by `0.64` points).
+- Both arms still fail Guard 4a against unprompted `nw-ctrl` under homophone distractors (`−8.0` / `−8.2` points on `colloq-noise`, `−4.9` / `−4.9` points on `newword` `o`, though narrower than zero-shot `nw-ctrl` drops of `−12.2` / `−10.7` points).
+- Per Section 6, `-s2` training and local `vime_sim` Guard 4b are not run, and the plan closes.

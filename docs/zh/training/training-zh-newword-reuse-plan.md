@@ -106,4 +106,60 @@ Development only. Every comparison is paired against `nw-ctrl`, λ = 1.6, senten
 
 ## Deviations
 
-(Changes before or during training are recorded here by date.)
+None (the four `zh-reuse-*-12k` stores hold `934,436` training reuse samples, clearing the `260,000` gate without raising `document_share` or `partner_share`).
+
+## Results (2026-12-07)
+
+### Stage 1: Four Reuse Stores (`zh-reuse-*-12k`)
+
+Across all four stores, `934,436` training reuse examples were built (clearing the `>= 260,000` gate): `139,346` (`14.9%`) in-paragraph reuse and `795,090` (`85.1%`) partner reuse; by class, `678,491` `PER` (`72.6%`), `242,803` `LOC` (`26.0%`), and `13,142` `ORG` (`1.4%`). Every store passed all Section 3.4 gates (`100%` pinyin context first-occurrence check plus `1,509–1,514` pinyin and `1,007–1,019` plain-window mask spot checks per store; `0` held-out words/names in `preview.jsonl`):
+
+| store | train examples (`plain / full / mixed / initials`) | total | in-paragraph / partner | `PER / LOC / ORG` | gates |
+| --- | --- | ---: | ---: | --- | --- |
+| `zh-reuse-base-12k` | `133,881 / 37,759 / 37,764 / 37,412` | `246,816` | `23.7%` / `76.3%` | `163,504 / 74,780 / 8,532` | pass |
+| `zh-reuse-colloq-r1-12k` | `102,846 / 65,737 / 65,925 / 65,899` | `300,407` | `13.8%` / `86.2%` | `241,162 / 58,053 / 1,192` | pass |
+| `zh-reuse-colloq-r2-12k` | `54,988 / 35,503 / 35,868 / 35,387` | `161,746` | `12.9%` / `87.1%` | `130,014 / 31,108 / 624` | pass |
+| `zh-reuse-chat2-12k` | `71,687 / 51,173 / 51,206 / 51,401` | `225,467` | `8.2%` / `91.8%` | `143,811 / 78,862 / 2,794` | pass |
+
+### Stage 2: 10,000 Updates, Winner Confirmation, and Development Evaluation
+
+`rs-p05` and `rs-p10` finished `10,000` updates from `colloq-c40` (`seed = 20261206`), followed by confirmation run `rs-p05-s2` (`seed = 20261207`); validation `plain` / `full` loss: `nw-ctrl` `4.2755` / `0.2506`, `rs-p05` `4.2810` / `0.2504`, `rs-p10` `4.2862` / `0.2508`, `rs-p05-s2` `4.2708` / `0.2509`. All paired tests are against `nw-ctrl` (λ = 1.6, sentence-cluster sign-flip).
+
+#### Primary and Descriptive Metrics: `ime-pinyin-zh-newword-v1` (B / A / A+B)
+
+| arm | subset | inputs | rescored Top-1 (vs `nw-ctrl`, +/−, p) | new-word hit (vs `nw-ctrl`, +/−, p) |
+| --- | --- | ---: | --- | --- |
+| `nw-ctrl` | `B` | 870 | `24.7%` | `57.1%` |
+| `nw-ctrl` | `A` | 870 | `4.6%` | `6.8%` |
+| `nw-ctrl` | `A+B` | 1,740 | `14.7%` | `32.0%` |
+| `nw-s10` | `B` | 870 | `26.9%` (`+2.2`, `+33/−14`, `p = 0.037`) | `65.6%` (`+8.5`, `+83/−9`, `p = 5e-05`) |
+| `nw-s20` | `B` | 870 | `28.0%` (`+3.3`, `+44/−15`, `p = 0.0093`) | `66.9%` (`+9.8`, `+98/−13`, `p = 5e-05`) |
+| `rs-p05` | `B` | 870 | `30.7%` (`+6.0`, `+62/−10`, `p = 5e-05`) | `72.9%` (`+15.7`, `+144/−7`, `p = 5e-05`) |
+| `rs-p05` | `A` | 870 | `4.7%` (`+0.1`, `+2/−1`, `p = 1.0`) | `7.1%` (`+0.3`, `+4/−1`, `p = 0.38`) |
+| `rs-p05` | `A+B` | 1,740 | `17.7%` (`+3.0`, `+64/−11`, `p = 5e-05`) | `40.0%` (`+8.0`, `+148/−8`, `p = 5e-05`) |
+| `rs-p10` | `B` | 870 | `31.1%` (`+6.4`, `+70/−14`, `p = 5e-05`) | `77.2%` (`+20.1`, `+179/−4`, `p = 5e-05`) |
+| `rs-p10` | `A` | 870 | `4.7%` (`+0.1`, `+2/−1`, `p = 1.0`) | `7.4%` (`+0.6`, `+8/−3`, `p = 0.23`) |
+| `rs-p10` | `A+B` | 1,740 | `17.9%` (`+3.3`, `+72/−15`, `p = 5e-05`) | `42.3%` (`+10.3`, `+187/−7`, `p = 5e-05`) |
+| `rs-p05-s2` | `B` | 870 | `31.1%` (`+6.4`, `+68/−12`, `p = 5e-05`) | `75.5%` (`+18.4`, `+167/−7`, `p = 5e-05`) |
+| `rs-p05-s2` | `A` | 870 | `4.3%` (`−0.3`, `+1/−4`, `p = 0.37`) | `6.7%` (`−0.1`, `+6/−7`, `p = 1.0`) |
+| `rs-p05-s2` | `A+B` | 1,740 | `17.7%` (`+3.0`, `+69/−16`, `p = 0.0001`) | `41.1%` (`+9.1`, `+173/−14`, `p = 5e-05`) |
+
+Subset `B` breakdown by class and input form (rescored Top-1 / new-word hit):
+
+- **By class**: `rs-p05` / `rs-p10` / `rs-p05-s2` on `PER` `37.6%` (`89.7%`) / `38.4%` (`94.2%`) / `39.4%` (`93.1%`) (`nw-ctrl` `27.8%` / `63.8%`), `LOC` `31.6%` (`71.5%`) / `31.6%` (`76.2%`) / `30.9%` (`73.8%`), `TERM` `18.3%` (`47.3%`) / `18.8%` (`50.4%`) / `17.9%` (`49.1%`), `ORG` `25.0%` (`50.0%`) / `25.0%` (`66.7%`) / `25.0%` (`50.0%`).
+- **By form**: `rs-p05` / `rs-p10` / `rs-p05-s2` on `full` `67.1%` (`91.8%`) / `69.2%` (`92.5%`) / `69.2%` (`93.2%`), `mixed` `26.8%` (`72.8%`) / `27.2%` (`77.3%`) / `27.2%` (`76.0%`), `initials` `9.6%` (`54.1%`) / `8.9%` (`61.6%`) / `8.9%` (`56.2%`).
+
+#### Guards 1–3 and Prediction Reference
+
+| metric | inputs | `nw-ctrl` | `rs-p05` | `rs-p10` | `rs-p05-s2` |
+| --- | ---: | ---: | --- | --- | --- |
+| Guard 1: new-word `o` rescored Top-1 | 860 | `29.5%` | `29.3%` (`−0.2`, `+5/−7`, `p = 0.78`, pass) | `29.0%` (`−0.6`, `+8/−13`, `p = 0.43`, fail) | `29.3%` (`−0.2`, `+6/−8`, `p = 0.81`, pass) |
+| Guard 2: colloquial dev self-rescored Top-1 | 4,552 | `42.6%` | `42.5%` (`−0.1`, `+48/−52`, `p = 0.80`, pass) | `42.4%` (`−0.2`, `+54/−61`, `p = 0.64`, pass) | `42.3%` (`−0.3`, `+67/−79`, `p = 0.45`, pass) |
+| Guard 3: public pinyin dev self-rescored Top-1 | 3,444 | `56.3%` | `56.4%` (`+0.1`, `+61/−59`, `p = 0.94`, pass) | `56.1%` (`−0.2`, `+64/−72`, `p = 0.62`, pass) | `56.2%` (`−0.1`, `+74/−76`, `p = 0.95`, pass) |
+| Ref: `ime-predict-zh-v1` Track A Top-3 | 7,200 | `26.9%` (`1,940`) | `26.7%` (`1,924`) | `26.8%` (`1,932`) | `26.7%` (`1,919`) |
+
+### Decision (Section 6)
+
+- `rs-p05` beats `nw-ctrl` on primary subset `B` (`30.7%`, `+6.0`, `p = 5e-05`) and clears all of Guards 1–3; `rs-p10` reaches `31.1%` (`+6.4`, `p = 5e-05`) on `B` but drops `0.6` points on Guard 1 (`> 0.5` ceiling) and fails.
+- Confirmation seed `rs-p05-s2` also clears `nw-ctrl` on `B` (`31.1%`, `+6.4`, `p = 5e-05`) and passes Guards 1–3 (`−0.2` / `−0.3` / `−0.1` points).
+- Per Section 6.3, `nw-ctrl`, `rs-p05`, and `rs-p05-s2` proceed to the local Guard 4 run; if passed, confirmation moves to `r2` tests and Mac Core ML alignment.
