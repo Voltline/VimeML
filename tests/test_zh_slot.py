@@ -25,6 +25,7 @@ HAVE_BUILD = (HAVE_JIEBA and F.TOKENIZER.exists() and importlib.util.find_spec("
 # Store digests of the fake export (default mode) from the code before slot mode existed,
 # with sentencepiece 0.2.1 (later versions break encoding ties differently).
 DEFAULT_DIGEST = "7c2425b806d357c2b4e6d4ce70746c4b3ea2d4efc31188eb476a3e1495cff1b5"
+SLOT_DIGEST = "bba7b8bd95df917dcec311b097ddfd9d53e72a5b185e2a434879b2707893122d"
 SETTINGS = {"f_rare": 3, "min_count": 1, "common_reading_share": 0.05, "title_share": 0.1,
             "single_given_share": 0.3, "given_min_count": 1, "given_max": 1500, "eval_names": 3,
             "name_seed": "zh-slot-test-names"}
@@ -230,6 +231,7 @@ class BuildTest(unittest.TestCase):
             slot["lexicon_sha256"] = hashlib.sha256((tmp / "lexicon.json").read_bytes()).hexdigest()
             first = build(config, tmp / "export", tmp / "a", {"name": "fake"})
             second = build(config, tmp / "export", tmp / "b", {"name": "fake"})
+            self.assertEqual(store_digest(first), SLOT_DIGEST)
             self.assertEqual(store_digest(first), store_digest(second))
             self.assertEqual(set(first["stores"]["train"]), set(SLOT_STORES))
             train = first["stats"]["train"]
@@ -242,6 +244,117 @@ class BuildTest(unittest.TestCase):
             for row in preview:
                 for name in held:
                     self.assertNotIn(name, row.get("output", row.get("text", "")))
+
+    def test_slot_reuse_mode_gates_and_partner_isolation(self):
+        import numpy as np
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+        import sentencepiece as spm
+        from vimeml.posttraining import zh_slot as S
+        from vimeml.posttraining.zh_pinyin_data import SLOT_STORES, build, count
+        from vimeml.training.joint_zh_pinyin import Store, shifted
+
+        sp = spm.SentencePieceProcessor(model_file=str(F.TOKENIZER))
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            sha = F.write_dictionary(tmp / "dict.yaml")
+            export = tmp / "export"
+            F.write_export(export, count=64)
+            # Add a validation-only marker sentence whose phrase only exists in validation.
+            val_path = export / "validation/web-00000.parquet"
+            vt = pq.read_table(val_path)
+            ids = vt["id"].to_pylist() + ["val_only_marker_0"]
+            texts = vt["text"].to_pylist() + ["安平昨天在学校边上散步，陈敏很喜欢这个地方。"]
+            scripts = vt["script"].to_pylist() + ["hans"]
+            pq.write_table(pa.table({"id": ids, "text": texts, "script": scripts}), val_path, row_group_size=8)
+
+            slot_cnt = {"lexicon": str(tmp / "lexicon.json"), "lexicon_sha256": "", "slot_probability": 1.0,
+                        "rare_share": 0.7, "max_slots": 2, "document_share": 1.0}
+            counts, _ = count(F.config(tmp, sha, mode="slot", slot=slot_cnt), export)
+            data = S.build_lexicon(counts, ReadingTable(tmp / "dict.yaml"), SETTINGS)
+            (tmp / "lexicon.json").write_text(json.dumps(data, ensure_ascii=False), "utf-8")
+            lex_sha = hashlib.sha256((tmp / "lexicon.json").read_bytes()).hexdigest()
+
+            reuse_cfg = {
+                "lexicon": str(tmp / "lexicon.json"),
+                "lexicon_sha256": lex_sha,
+                "slot_probability": 1.0,
+                "max_slots": 2,
+                "rare_share": 0.7,
+                "document_share": 1.0,
+                "reuse": True,
+                "partner_share": 0.75,
+                "classes": ["PER", "LOC", "ORG"],
+            }
+            cfg1 = F.config(tmp, sha, mode="slot", workers=1, row_groups_per_job=4, slot=reuse_cfg)
+            cfg2 = F.config(tmp, sha, mode="slot", workers=2, row_groups_per_job=4, slot=reuse_cfg)
+            m1 = build(cfg1, export, tmp / "a", {"name": "fake"})
+            m2 = build(cfg2, export, tmp / "b", {"name": "fake"})
+            self.assertEqual(store_digest(m1), store_digest(m2))
+
+            train_stats = m1["stats"]["train"]
+            self.assertGreater(train_stats.get("slot_reuse_source_in_paragraph", 0), 0)
+            self.assertGreater(train_stats.get("slot_reuse_source_partner", 0), 0)
+            self.assertEqual(train_stats.get("slot_reuse_class_TERM", 0), 0)
+            self.assertEqual(
+                train_stats["slot_context_reuse"],
+                sum(m1["stores"]["train"][k]["examples"] for k in ("full", "mixed", "initials")),
+            )
+            self.assertGreater(train_stats.get("slot_reuse_mean_context_chars", 0), 0)
+            self.assertGreater(train_stats.get("slot_reuse_mean_context_tokens", 0), 0)
+
+            surnames = [s for s, _, _ in data["names"]["surnames"]]
+            givens = [c for c, _, _ in data["names"]["given"]]
+            synth_names = (
+                {t + s for t in ("小", "老") for s in surnames if len(s) == 1}
+                | {s + "总" for s in surnames if len(s) == 1}
+                | {s + g for s in surnames for g in givens}
+                | {s + g1 + g2 for s in surnames for g1 in givens for g2 in givens}
+            )
+            held_all = {n for n, _ in data["names"]["eval"]} | {
+                w for c in data["classes"].values() for w, _, _ in c["eval"]
+            }
+            known_new = (synth_names - held_all) | {
+                w for cls in ("LOC", "ORG") for t in ("common", "rare") for w, _ in data["classes"][cls][t]
+            }
+
+            for split in ("train", "validation"):
+                for kind in ("full", "mixed", "initials"):
+                    st = Store(tmp / "a" / kind, split)
+                    self.assertGreater(len(st), 0)
+                    for idx in range(len(st)):
+                        seq, first = st.get(idx)
+                        r_pos, o_pos = seq.index(5), seq.index(6)
+                        ctx = sp.decode(seq[2:r_pos])
+                        out = sp.decode(seq[first:-1])
+                        if split == "validation":
+                            self.assertNotIn("安平昨天在学校边上散步", ctx)
+                        matched = [w for w in known_new if w in out]
+                        self.assertTrue(any(w in ctx for w in matched), (kind, ctx, out))
+                        for hw in held_all:
+                            self.assertNotIn(hw, ctx)
+                            self.assertNotIn(hw, out)
+
+                pst = Store(tmp / "a" / "plain", split)
+                self.assertGreater(len(pst), 0)
+                for idx in range(len(pst)):
+                    seq, first = pst.get(idx)
+                    self.assertGreater(first, 1)
+                    ex = shifted(seq, first, crop=3)
+                    self.assertEqual(ex["labels"][: first - 1], [-100] * (first - 1))
+                    self.assertEqual(ex["labels"][first - 1 :], seq[first:])
+                    prefix_txt = sp.decode(seq[1:first])
+                    suffix_txt = sp.decode([t for t in seq[first:] if t != 3])
+                    self.assertTrue(any(w in prefix_txt and w in suffix_txt for w in known_new), (prefix_txt, suffix_txt))
+                    for hw in held_all:
+                        self.assertNotIn(hw, prefix_txt + suffix_txt)
+
+            preview = [json.loads(x) for x in (tmp / "a/preview.jsonl").read_text("utf-8").splitlines()]
+            self.assertGreater(len(preview), 0)
+            for row in preview:
+                blob = row.get("text", "") + row.get("context", "") + row.get("output", "")
+                for hw in held_all:
+                    self.assertNotIn(hw, blob)
 
 
 if __name__ == "__main__":

@@ -41,18 +41,19 @@ id)), and parts are merged in job order, so a rebuild with the same inputs and l
 versions is byte-identical.
 """
 from array import array
-from collections import Counter
+from collections import Counter, deque
 from concurrent.futures import ProcessPoolExecutor
 import importlib.metadata
 import json
 from pathlib import Path
 import random
+import re
 import shutil
 import time
 
 import numpy as np
 
-from vimeml.posttraining.zh_pinyin import HAN_RUN, KINDS, Pinyin, encode
+from vimeml.posttraining.zh_pinyin import CONTROL, HAN_RUN, KINDS, Pinyin, encode
 from vimeml.posttraining import zh_lexicon
 from vimeml.posttraining import zh_slot
 from vimeml.posttraining.zh_typo import add_typos, full_pinyin
@@ -66,8 +67,103 @@ SLOT_STORES = ("plain", "full", "mixed", "initials")
 SLOT_KINDS = ("full", "mixed", "initials")
 LEXICON_STORES = SLOT_STORES
 SPLITS = ("train", "validation")
+PARTNER_CLASSES = ("PER", "LOC", "ORG")
+PARTNER_BUFFER = 256
+PARTNER_SENT = re.compile(r"[^。！？!?；;\n]+[。！？!?；;]?")
+REUSE_REDRAWS = 8
 
 _state = {}
+
+
+def _reuse_mode(config):
+    return config.get("mode") == "slot" and bool(config.get("slot", {}).get("reuse"))
+
+
+def _eval_word_map(data):
+    words = {w for c in data["classes"].values() for w, _, _ in c["eval"]} | {
+        n for n, _ in data["names"]["eval"]
+    }
+    by_len = {}
+    for w in words:
+        by_len.setdefault(len(w), set()).add(w)
+    return frozenset(words), {k: frozenset(v) for k, v in by_len.items()}
+
+
+def _has_heldout(text, by_len):
+    n = len(text)
+    for length, words in by_len.items():
+        if length <= n:
+            for i in range(n - length + 1):
+                if text[i:i + length] in words:
+                    return True
+    return False
+
+
+def _replace_spans(text, spans, new_word, syllables):
+    out, forced, occs, shift, last = [], [], [], 0, 0
+    for a, b in spans:
+        out.append(text[last:a])
+        out.append(new_word)
+        start = a + shift
+        end = start + len(new_word)
+        forced.append((start, end, list(syllables)))
+        occs.append((start, end))
+        shift += len(new_word) - (b - a)
+        last = b
+    out.append(text[last:])
+    return "".join(out), forced, occs
+
+
+def _extract_partner_sentences(paragraph, candidates, table, eval_by_len):
+    """[(cls, (sent_with_punct, word, local_spans))] eligible from one training paragraph."""
+    out = []
+    for m in PARTNER_SENT.finditer(paragraph):
+        s0, s1 = m.start(), m.end()
+        raw = m.group()
+        ltrim = len(raw) - len(raw.lstrip())
+        rtrim = len(raw) - len(raw.rstrip())
+        s0 += ltrim
+        s1 -= rtrim
+        sent = paragraph[s0:s1]
+        if not (4 <= len(sent) <= 72) or _has_heldout(sent, eval_by_len):
+            continue
+        if any(table.segment(hm.group()) is None for hm in HAN_RUN.finditer(sent)):
+            continue
+        sent_punct = sent if sent[-1] in "。！？!?；;" else sent + "。"
+        for word, cls, spans in candidates:
+            inside = [(a - s0, b - s0) for a, b in spans if s0 <= a and b <= s1]
+            if inside and len(inside) == sent.count(word):
+                out.append((cls, (sent_punct, word, tuple(inside))))
+    return out
+
+
+def _seed_partners(config):
+    """Seed train-only partner buffers deterministically from leading train jobs so builds do not depend on worker count."""
+    allowed = _state["reuse_classes"]
+    bufs = {c: [] for c in allowed}
+    export = config.get("_export_dir")
+    if not export:
+        return bufs
+    table = _state["pinyin"].table
+    common = _state["lexicon"].common_nouns
+    eval_by_len = _state["reuse_eval_by_len"]
+    for job in jobs(export, "train", config["row_groups_per_job"], max_groups=2)[:2]:
+        if all(len(v) >= PARTNER_BUFFER for v in bufs.values()):
+            break
+        for _, _, _, paragraphs in _slot_selected(job, Counter(), "slot"):
+            for paragraph in paragraphs:
+                if _has_heldout(paragraph, eval_by_len):
+                    continue
+                found = zh_slot.find_slots(paragraph, table, common)
+                cands = [c for c in zh_slot.groups(paragraph, found) if c[1] in allowed]
+                if not cands:
+                    continue
+                for cls, item in _extract_partner_sentences(paragraph, cands, table, eval_by_len):
+                    if len(bufs[cls]) < PARTNER_BUFFER:
+                        bufs[cls].append(item)
+            if all(len(v) >= PARTNER_BUFFER for v in bufs.values()):
+                break
+    return bufs
 
 
 def source_of(path):
@@ -109,7 +205,13 @@ def _init(config):
     if mode in ("slot", "lexicon"):
         data = json.loads(Path(config[mode]["lexicon"]).read_text("utf-8"))
         _state["lexicon"] = zh_slot.SlotLexicon(data, "train", config[mode]["rare_share"])
-        if mode == "lexicon":
+        if _reuse_mode(config):
+            _state["reuse_classes"] = frozenset(config["slot"].get("classes", PARTNER_CLASSES))
+            eval_words, eval_by_len = _eval_word_map(data)
+            _state["lexicon"].names.exclude = _state["lexicon"].names.exclude | eval_words
+            _state["reuse_eval_by_len"] = eval_by_len
+            _state["reuse_seed_partners"] = _seed_partners(config)
+        elif mode == "lexicon":
             _state["distractors"] = zh_lexicon.DistractorBank(_state["pinyin"].table, data)
             _state["lexicon"].names.exclude = _state["lexicon"].names.exclude | _state["distractors"].eval_words
     if mode in ("slot", "slot-count", "lexicon"):
@@ -272,6 +374,193 @@ def _slot(part, stats, rng, text, plain):
         stats[f"slot_replaced_{cls}_{tier}"] += 1
         if word in output and word in context[removed:]:
             stats["slot_context_reuse"] += 1
+
+
+def _slot_reuse(part, stats, rng, text, plain, partner_buf, is_train):
+    """Slot reuse sample: replace PER/LOC/ORG and supervise only tokens strictly after the first occurrence."""
+    config, pinyin, sp = _state["config"], _state["pinyin"], _state["sp"]
+    lexicon, allowed = _state["lexicon"], _state["reuse_classes"]
+    eval_by_len = _state["reuse_eval_by_len"]
+    slot = config["slot"]
+    partner_share = float(slot.get("partner_share", 0.5))
+
+    if _has_heldout(text, eval_by_len):
+        stats["slot_reuse_skip_heldout"] += 1
+        return
+    found = zh_slot.find_slots(text, pinyin.table, lexicon.common_nouns, stats)
+    for item in found:
+        if item.cls in allowed:
+            stats[f"slot_found_{item.cls}"] += 1
+    candidates = [c for c in zh_slot.groups(text, found, stats) if c[1] in allowed]
+    if not candidates:
+        stats["slot_paragraphs_without_slot"] += 1
+        return
+
+    new_partners = _extract_partner_sentences(text, candidates, pinyin.table, eval_by_len) if is_train else ()
+    try:
+        multi = [c for c in candidates if len(c[2]) >= 2]
+        if multi:
+            source = "in_paragraph"
+            orig_word, cls, spans = rng.choice(multi)
+        elif rng.random() >= partner_share:
+            stats["slot_reuse_skip_partner_share"] += 1
+            return
+        else:
+            source = "partner"
+            orig_word, cls, spans = rng.choice(candidates)
+
+        got = None
+        for _ in range(10):
+            draw = lexicon.draw(rng, cls, avoid={orig_word})
+            if draw is None:
+                break
+            cand = draw[0]
+            if cand not in text and orig_word not in cand and not _has_heldout(cand, eval_by_len):
+                got = draw
+                break
+        if got is None:
+            stats[f"slot_reuse_skip_no_draw_{cls}"] += 1
+            return
+        new_word, syllables, tier = got
+        new_text, target_forced, target_occs = _replace_spans(text, spans, new_word, syllables)
+
+        if source == "partner":
+            buf = partner_buf.get(cls)
+            if not buf:
+                stats["slot_reuse_skip_no_partner"] += 1
+                return
+            buf_list = list(buf)
+            picked = None
+            for _ in range(16):
+                p_sent, p_orig, p_spans = buf_list[rng.randrange(len(buf_list))]
+                if p_sent[:-1] not in text and new_word not in p_sent and p_orig not in new_word:
+                    picked = (p_sent, p_orig, p_spans)
+                    break
+            if picked is None:
+                stats["slot_reuse_skip_no_partner"] += 1
+                return
+            p_sent, p_orig, p_spans = picked
+            p_new, p_forced, p_occs = _replace_spans(p_sent, p_spans, new_word, syllables)
+            p_len = len(p_new)
+            work_text = p_new + new_text
+            forced = p_forced + [(a + p_len, b + p_len, r) for a, b, r in target_forced]
+            first_occ = p_occs[0]
+            later_occs = [(a + p_len, b + p_len) for a, b in target_occs]
+        else:
+            work_text = new_text
+            forced = target_forced
+            first_occ = target_occs[0]
+            later_occs = target_occs[1:]
+
+        if _has_heldout(work_text, eval_by_len):
+            stats["slot_reuse_skip_heldout"] += 1
+            return
+
+        if plain:
+            body_ids = sp.encode(work_text)
+            if any(i in CONTROL for i in body_ids) or sp.decode(body_ids) != work_text:
+                stats["slot_reuse_plain_skip"] += 1
+                return
+            if source == "partner" or len(body_ids) <= 126:
+                win_start = 0
+            else:
+                lo, hi, t0 = 0, len(body_ids), 0
+                while lo <= hi:
+                    mid = (lo + hi) // 2
+                    if len(sp.decode(body_ids[:mid])) <= first_occ[0]:
+                        t0 = mid
+                        lo = mid + 1
+                    else:
+                        hi = mid - 1
+                win_start = max(0, t0 - rng.randint(0, min(16, t0)))
+            at_end = (len(body_ids) - win_start) <= 126
+            win_body = body_ids[win_start:] if at_end else body_ids[win_start:win_start + 127]
+            window = [2] + win_body + ([3] if at_end else [])
+            if len(window) < config["plain_minimum_tokens"] or len(window) > 128:
+                stats["slot_reuse_plain_skip"] += 1
+                return
+            win_text = sp.decode(win_body)
+            pos1 = win_text.find(new_word)
+            if pos1 < 0 or win_text.find(new_word, pos1 + len(new_word)) < 0:
+                stats["slot_reuse_plain_skip"] += 1
+                return
+            first_end = pos1 + len(new_word)
+            split_m = None
+            for m in range(1, len(win_body)):
+                pref = sp.decode(win_body[:m])
+                if len(pref) >= first_end and new_word in pref:
+                    if new_word in sp.decode(win_body[m:]):
+                        split_m = m
+                    break
+            if split_m is None:
+                stats["slot_reuse_plain_skip"] += 1
+                return
+            part.add("plain", window, 1 + split_m)
+            stats["plain_tokens"] += len(window)
+            stats["slot_plain_replaced_paragraphs"] += 1
+            stats[f"slot_replaced_{cls}_{tier}"] += 1
+            stats[f"slot_reuse_source_{source}"] += 1
+            stats[f"slot_reuse_plain_{source}"] += 1
+            stats[f"slot_reuse_class_{cls}"] += 1
+            return
+
+        weights = config["sample"]["kind_weights"]
+        kind = rng.choices(SLOT_KINDS, weights=[weights[k] for k in SLOT_KINDS])[0]
+        accepted = None
+        saw_encode = False
+        for _ in range(REUSE_REDRAWS + 1):
+            req = rng.choice(later_occs)
+            sample = pinyin.sample(rng, work_text, kind, req, forced)
+            if sample is None:
+                continue
+            context, keys, output, info = sample
+            if new_word not in output:
+                continue
+            encoded = encode(sp, context, keys, output)
+            if encoded is None:
+                continue
+            saw_encode = True
+            ids, first, removed = encoded
+            trimmed_ctx = context[removed:]
+            if not trimmed_ctx or new_word not in trimmed_ctx:
+                continue
+            target_start = work_text.find(output, max(0, req[1] - len(output)), min(len(work_text), req[0] + len(output)))
+            if target_start < 0:
+                continue
+            ctx_char_start = target_start - len(context) + removed
+            if ctx_char_start > first_occ[0] or first_occ[1] > target_start:
+                continue
+            r_pos = ids.index(5)
+            if new_word not in sp.decode(ids[2:r_pos]):
+                continue
+            accepted = (ids, first, removed, context, output)
+            break
+
+        if accepted is None:
+            stats["slot_reuse_skip_no_context" if saw_encode else f"skip_{kind}"] += 1
+            return
+
+        ids, first, removed, context, output = accepted
+        part.add(kind, ids, first)
+        stats[f"slot_{kind}_replaced"] += 1
+        prefix = f"{kind}_"
+        stats[prefix + "tokens"] += len(ids)
+        stats[prefix + "output_chars"] += len(output)
+        ctx_tokens = ids.index(5) - 2
+        stats[prefix + "context_tokens"] += ctx_tokens
+        stats[prefix + "empty_context"] += ctx_tokens == 0
+        stats[prefix + "context_trimmed"] += removed > 0
+        stats[f"slot_replaced_{cls}_{tier}"] += 1
+        stats["slot_context_reuse"] += 1
+        stats[f"slot_reuse_source_{source}"] += 1
+        stats[f"slot_reuse_pinyin_{source}"] += 1
+        stats[f"slot_reuse_class_{cls}"] += 1
+        stats["slot_reuse_pinyin_samples"] += 1
+        stats["slot_reuse_context_chars_sum"] += len(context) - removed
+        stats["slot_reuse_context_tokens_sum"] += ctx_tokens
+    finally:
+        for p_cls, item in new_partners:
+            partner_buf[p_cls].append(item)
 
 
 def _chunk_syllables(table, chunk_text, forced_by_word):
@@ -544,13 +833,23 @@ def run_job(job):
     part, stats = Part(stores_of(config)), Counter()
     if mode in ("slot", "lexicon"):
         tag = "slot" if mode == "slot" else "lex"
-        fn = _slot if mode == "slot" else _lexicon
+        reuse = _reuse_mode(config)
+        partner_buf = (
+            {c: deque(_state["reuse_seed_partners"].get(c, ()), maxlen=PARTNER_BUFFER) for c in _state["reuse_classes"]}
+            if reuse else None
+        )
+        is_train = (job["split"] == "train")
         for key, u, plain_cut, paragraphs in _slot_selected(job, stats, mode):
             plain = u < plain_cut
             stats[f"{tag}_plain_documents" if plain else f"{tag}_pinyin_documents"] += 1
             rng = random.Random(doc_hash(label + "/rng", f"{key}#{tag}"))
             for paragraph in paragraphs:
-                fn(part, stats, rng, paragraph, plain)
+                if reuse:
+                    _slot_reuse(part, stats, rng, paragraph, plain, partner_buf, is_train)
+                elif mode == "slot":
+                    _slot(part, stats, rng, paragraph, plain)
+                else:
+                    _lexicon(part, stats, rng, paragraph, plain)
         part.save(Path(config["parts_dir"]) / job["name"])
         return job["name"], source, {s: len(part.lengths[s]) for s in part.stores}, dict(stats)
     for key, u, plain_cut, paragraphs, script, repeats in _selected(job, stats):
@@ -668,7 +967,8 @@ def build(config, export, output_dir, identity, max_groups=0):
         raise ValueError("slot lexicon identity mismatch")
     if config.get("mode") == "lexicon" and sha256(config["lexicon"]["lexicon"]) != config["lexicon"]["lexicon_sha256"]:
         raise ValueError("lexicon identity mismatch")
-    config = dict(config, parts_dir=str(output_dir / "parts"))
+    config = dict(config, parts_dir=str(output_dir / "parts"),
+                  **({"_export_dir": str(export)} if _reuse_mode(config) else {}))
     manifest = {"format": FORMAT, "status": "partial", "stores": {}, "stats": {}}
     with ProcessPoolExecutor(config["workers"], initializer=_init, initargs=(config,)) as pool:
         for split in SPLITS:
@@ -684,6 +984,10 @@ def build(config, export, output_dir, identity, max_groups=0):
             manifest["stores"][split] = merge(config["parts_dir"], names, output_dir, split, stores_of(config))
             for store in stores_of(config):
                 manifest["stores"][split][store]["sources"] = dict(sources.get(store, {}))
+            if _reuse_mode(config) and stats.get("slot_reuse_pinyin_samples", 0):
+                n_reuse = stats["slot_reuse_pinyin_samples"]
+                stats["slot_reuse_mean_context_chars"] = round(stats["slot_reuse_context_chars_sum"] / n_reuse, 2)
+                stats["slot_reuse_mean_context_tokens"] = round(stats["slot_reuse_context_tokens_sum"] / n_reuse, 2)
             manifest["stats"][split] = dict(sorted(stats.items()))
     shutil.rmtree(config["parts_dir"])
     sp = spm.SentencePieceProcessor(model_file=config["tokenizer"])
@@ -694,7 +998,7 @@ def build(config, export, output_dir, identity, max_groups=0):
         "export": identity,
         "pools_sha256": sha256(config["pools_path"]) if config.get("pools_path") else None,
         "tokenizer_sha256": config["tokenizer_sha256"],
-        "config": {k: v for k, v in config.items() if k not in ("parts_dir",)},
+        "config": {k: v for k, v in config.items() if k not in ("parts_dir", "_export_dir")},
         "max_row_groups": max_groups,
         "code_sha256": {name: sha256(here / name) for name in ("zh_pinyin.py", "zh_pinyin_data.py", "zh_typo.py")
                         + (("zh_slot.py", "zh_readings.py") if slot else ())
