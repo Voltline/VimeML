@@ -41,25 +41,25 @@ mix = { plain = 24, full = 14, mixed = 19, initials = 14, error = 5 }
 
 [[data.extra]]
 directory = "artifacts/training-data/zh-reuse-base-12k"
-manifest_sha256 = ""
+manifest_sha256 = "c165e98b059a08725c2b1abf795e7adbe391690eb6f948d7fbd84b390050eec5"
 mix = { plain = 6, full = 3, mixed = 4, initials = 3 }
 ce_only = true
 
 [[data.extra]]
 directory = "artifacts/training-data/zh-reuse-colloq-r1-12k"
-manifest_sha256 = ""
+manifest_sha256 = "7a02904bce37f5e16f97bc8185fc020a8f35820d67eb3cf1884d2bbbadc4105b"
 mix = { plain = 1, full = 1, mixed = 1, initials = 1 }
 ce_only = true
 
 [[data.extra]]
 directory = "artifacts/training-data/zh-reuse-colloq-r2-12k"
-manifest_sha256 = ""
+manifest_sha256 = "350e6689db66cd21775dac23673245b1f4c8461a6844ebc9d160da108f30c0c1"
 mix = { plain = 1, full = 0, mixed = 1, initials = 0 }
 ce_only = true
 
 [[data.extra]]
 directory = "artifacts/training-data/zh-reuse-chat2-12k"
-manifest_sha256 = ""
+manifest_sha256 = "90395b76448e57a882b3ccbf349fb2fbdcb72480beff51906bfaeb40da298839"
 mix = { plain = 1, full = 1, mixed = 1, initials = 1 }
 ce_only = true
 
