@@ -40,25 +40,25 @@ mix = { plain = 19, full = 11, mixed = 14, initials = 11, error = 5 }
 
 [[data.extra]]
 directory = "artifacts/training-data/zh-lex-base-12k"
-manifest_sha256 = ""
+manifest_sha256 = "8ae77afd636838fefc808168a36d970b7a29b7e560709a164edb9c1bcbc39c55"
 mix = { plain = 26, full = 15, mixed = 20, initials = 15 }
 ce_only = true
 
 [[data.extra]]
 directory = "artifacts/training-data/zh-lex-colloq-r1-12k"
-manifest_sha256 = ""
+manifest_sha256 = "37fdcd72aa26b5f53b889eb62341ae85a54eb7a7808aac83d4eb4d5977e82efa"
 mix = { plain = 7, full = 4, mixed = 6, initials = 4 }
 ce_only = true
 
 [[data.extra]]
 directory = "artifacts/training-data/zh-lex-colloq-r2-12k"
-manifest_sha256 = ""
+manifest_sha256 = "7088e9b42b49a85d15c6c976ad119e42214a14921f12dc30edff7406b2e0fcf3"
 mix = { plain = 4, full = 2, mixed = 3, initials = 2 }
 ce_only = true
 
 [[data.extra]]
 directory = "artifacts/training-data/zh-lex-chat2-12k"
-manifest_sha256 = ""
+manifest_sha256 = "5e7049b5681f5caf172e076772feafdc78f5e4fe20bb4ac7fa07ab41359bd464"
 mix = { plain = 6, full = 4, mixed = 6, initials = 4 }
 ce_only = true
 
