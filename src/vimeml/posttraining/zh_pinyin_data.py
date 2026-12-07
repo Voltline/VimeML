@@ -52,7 +52,8 @@ import time
 
 import numpy as np
 
-from vimeml.posttraining.zh_pinyin import KINDS, Pinyin, encode
+from vimeml.posttraining.zh_pinyin import HAN_RUN, KINDS, Pinyin, encode
+from vimeml.posttraining import zh_lexicon
 from vimeml.posttraining import zh_slot
 from vimeml.posttraining.zh_typo import add_typos, full_pinyin
 from vimeml.tokenizer.encode_zh13 import clean_paragraphs, doc_hash
@@ -63,6 +64,7 @@ STORES = ("plain",) + KINDS
 TYPO_STORES = ("typo",)
 SLOT_STORES = ("plain", "full", "mixed", "initials")
 SLOT_KINDS = ("full", "mixed", "initials")
+LEXICON_STORES = SLOT_STORES
 SPLITS = ("train", "validation")
 
 _state = {}
@@ -90,7 +92,11 @@ def jobs(export, split, per_job, max_groups=0):
 
 def stores_of(config):
     mode = config.get("mode")
-    return TYPO_STORES if mode == "typo" else SLOT_STORES if mode in ("slot", "slot-count") else STORES
+    if mode == "typo":
+        return TYPO_STORES
+    if mode in ("slot", "slot-count", "lexicon"):
+        return SLOT_STORES
+    return STORES
 
 
 def _init(config):
@@ -99,10 +105,13 @@ def _init(config):
     _state["pinyin"] = Pinyin(config["sample"], config["readings"])
     _state["sp"] = spm.SentencePieceProcessor(model_file=config["tokenizer"])
     _state["pools"] = json.loads(Path(config["pools_path"]).read_text("utf-8")) if config.get("pools_path") else None
-    if config.get("mode") == "slot":
-        data = json.loads(Path(config["slot"]["lexicon"]).read_text("utf-8"))
-        _state["lexicon"] = zh_slot.SlotLexicon(data, "train", config["slot"]["rare_share"])
-    if config.get("mode") in ("slot", "slot-count"):
+    mode = config.get("mode")
+    if mode in ("slot", "lexicon"):
+        data = json.loads(Path(config[mode]["lexicon"]).read_text("utf-8"))
+        _state["lexicon"] = zh_slot.SlotLexicon(data, "train", config[mode]["rare_share"])
+        if mode == "lexicon":
+            _state["distractors"] = zh_lexicon.DistractorBank(_state["pinyin"].table, data)
+    if mode in ("slot", "slot-count", "lexicon"):
         zh_slot.posseg("初始化")
 
 
@@ -264,6 +273,199 @@ def _slot(part, stats, rng, text, plain):
             stats["slot_context_reuse"] += 1
 
 
+def _chunk_syllables(table, chunk_text, forced_by_word):
+    """Reading syllables of all Han runs in chunk_text separated by '' boundaries, or None on untypeable."""
+    runs_syls = []
+    sorted_forced = sorted(forced_by_word.items(), key=lambda kv: -len(kv[0]))
+    for m in HAN_RUN.finditer(chunk_text):
+        run = m.group()
+        inside, occupied = [], set()
+        for word, syls in sorted_forced:
+            start = 0
+            while True:
+                idx = run.find(word, start)
+                if idx < 0:
+                    break
+                span = set(range(idx, idx + len(word)))
+                if not (span & occupied):
+                    occupied |= span
+                    inside.append((idx, idx + len(word), syls))
+                start = idx + len(word)
+        inside.sort()
+        segs = table.segment(run, inside) if inside else table.segment(run)
+        if segs is not None:
+            if runs_syls:
+                runs_syls.append("")
+            runs_syls.extend(s for _, _, r in segs for s in r)
+    return runs_syls
+
+
+def _lexicon(part, stats, rng, text, plain):
+    """One lexicon-prompted paragraph: slot_hit (replaced), real_hit (natural slot), or noise_only."""
+    config, pinyin, sp = _state["config"], _state["pinyin"], _state["sp"]
+    lexicon, distractors = _state["lexicon"], _state["distractors"]
+    lex = config["lexicon"]
+    text = zh_lexicon.clean_text(text)
+    found = zh_slot.find_slots(text, pinyin.table, lexicon.common_nouns, stats)
+    candidates = zh_slot.groups(text, found, stats)
+    if not candidates:
+        stats["lex_paragraphs_without_slot"] += 1
+        return
+    subs = ("slot_hit", "real_hit", "noise_only")
+    sub = rng.choices(subs, weights=[lex["slot_hit_share"], lex["real_hit_share"], lex["noise_only_share"]])[0]
+    max_words, solo_prob = lex["max_words"], lex["solo_probability"]
+
+    if plain:
+        forced_by_word, replaced_words, pos_words = {}, [], []
+        work_text = text
+        if sub == "slot_hit":
+            rep = zh_slot.replace(rng, text, candidates, lexicon, lex["max_slots"])
+            if rep is None:
+                sub = "real_hit"
+            else:
+                work_text, forced, _, replaced_words = rep
+                for a, b, syls in forced:
+                    forced_by_word[work_text[a:b]] = syls
+                pos_words = [w for _, _, _, w in replaced_words]
+        if sub == "real_hit":
+            chosen = rng.sample(candidates, rng.randint(1, min(2, len(candidates))))
+            pos_words = [c[0] for c in chosen]
+
+        body_ids = sp.encode(work_text)
+        total = len(body_ids)
+        for start in range(0, total, 100):
+            chunk = body_ids[start:start + 100]
+            if start + 100 >= total:
+                chunk = chunk + [3]
+            if len(chunk) < config["plain_minimum_tokens"] or any(i in zh_lexicon.CONTROL for i in chunk):
+                stats["plain_short_windows"] += 1
+                continue
+            chunk_text = sp.decode([i for i in chunk if i != 3])
+            pos_in_chunk = [w for w in dict.fromkeys(pos_words) if w in chunk_text]
+            if sub != "noise_only" and not pos_in_chunk:
+                stats["lex_plain_skip_no_pos"] += 1
+                continue
+            syls = _chunk_syllables(pinyin.table, chunk_text, forced_by_word)
+            if not syls:
+                stats["lex_plain_skip_no_syls"] += 1
+                continue
+            if pos_in_chunk:
+                k_dist = 0 if rng.random() < solo_prob else rng.randint(1, max(1, max_words - len(pos_in_chunk)))
+            else:
+                k_dist = rng.randint(1, max_words)
+            dist = distractors.draw_for_syllables(
+                rng, syls, rng.random() < 0.35, chunk_text, set(pos_in_chunk), k_dist
+            )
+            if sub == "noise_only" and not dist:
+                stats["lex_plain_skip_no_distractor"] += 1
+                continue
+            lex_words = pos_in_chunk + dist
+            rng.shuffle(lex_words)
+            budget = 128 - len(chunk)
+            hdr, hdr_toks, _ = zh_lexicon.prompt_context(sp, lex_words, "", budget)
+            if not hdr_toks:
+                stats["lex_plain_skip_encode"] += 1
+                continue
+            hdr_ids = sp.encode(hdr)
+            window = [2] + hdr_ids + chunk
+            part.add("plain", window, 1 + len(hdr_ids))
+            stats[f"lex_plain_{sub}"] += 1
+            stats["plain_tokens"] += len(window)
+            stats["lex_plain_header_tokens"] += len(hdr_ids)
+            stats["lex_plain_prompt_words"] += len(lex_words)
+            if len(dist) == 0 and pos_in_chunk:
+                stats["lex_plain_solo"] += 1
+            if sub == "slot_hit":
+                for cls, tier, _, w in replaced_words:
+                    if w in pos_in_chunk:
+                        stats[f"lex_replaced_{cls}_{tier}"] += 1
+        return
+
+    weights = config["sample"]["kind_weights"]
+    kind = rng.choices(SLOT_KINDS, weights=[weights[k] for k in SLOT_KINDS])[0]
+    forced, replaced_words, pos_words = (), [], []
+    if sub == "slot_hit":
+        rep = zh_slot.replace(rng, text, candidates, lexicon, lex["max_slots"])
+        if rep is None:
+            sub = "real_hit"
+        else:
+            new_text, forced, occurrences, replaced_words = rep
+            span_start, span_end, _ = rng.choice(occurrences)
+            sample = pinyin.sample(rng, new_text, kind, (span_start, span_end), forced)
+            if sample is None:
+                stats[f"skip_{kind}"] += 1
+                return
+            context, keys, output, info = sample
+            pos_words = list(dict.fromkeys(w for _, _, _, w in replaced_words if w in output))
+    if sub == "real_hit":
+        all_occ = [(a, b, w) for w, _, spans in candidates for a, b in spans]
+        span_start, span_end, picked_word = rng.choice(all_occ)
+        sample = pinyin.sample(rng, text, kind, (span_start, span_end))
+        if sample is None:
+            stats[f"skip_{kind}"] += 1
+            return
+        context, keys, output, info = sample
+        pos_words = list(dict.fromkeys([picked_word] + [w for w, _, _ in candidates if w != picked_word and w in output]))[:2]
+    elif sub == "noise_only":
+        sample = pinyin.sample(rng, text, kind)
+        if sample is None:
+            stats[f"skip_{kind}"] += 1
+            return
+        context, keys, output, info = sample
+
+    if sub != "noise_only" and not pos_words:
+        stats[f"lex_skip_no_pos_{kind}"] += 1
+        return
+    if pos_words:
+        k_dist = 0 if rng.random() < solo_prob else rng.randint(1, max(1, max_words - len(pos_words)))
+    else:
+        k_dist = rng.randint(1, max_words)
+    dist = distractors.draw_for_units(
+        rng, info["units"], kind == "full", output, set(pos_words), k_dist
+    )
+    if sub == "noise_only" and not dist:
+        stats[f"lex_skip_no_distractor_{kind}"] += 1
+        return
+    lex_words = pos_words + dist
+    rng.shuffle(lex_words)
+    r_ids, out_ids = sp.encode(keys), sp.encode(output)
+    if sp.decode(out_ids) != output or sp.decode(r_ids) != keys or any(i in zh_lexicon.CONTROL for i in r_ids + out_ids):
+        stats[f"skip_encode_{kind}"] += 1
+        return
+    budget = 129 - (len(r_ids) + len(out_ids) + 5)
+    if budget <= 0:
+        stats[f"skip_encode_{kind}"] += 1
+        return
+    full_ctx, hdr_toks, removed = zh_lexicon.prompt_context(sp, lex_words, context, budget)
+    if not hdr_toks:
+        stats[f"skip_encode_{kind}"] += 1
+        return
+    ctx_ids = sp.encode(full_ctx)
+    if any(i in zh_lexicon.CONTROL for i in ctx_ids):
+        stats[f"skip_encode_{kind}"] += 1
+        return
+    ids = [2, 4] + ctx_ids + [5] + r_ids + [6] + out_ids + [3]
+    first = 4 + len(ctx_ids) + len(r_ids)
+    part.add(kind, ids, first)
+    stats[f"lex_{kind}_{sub}"] += 1
+    prefix = f"{kind}_"
+    stats[prefix + "tokens"] += len(ids)
+    stats[prefix + "output_chars"] += len(output)
+    stats[prefix + "context_tokens"] += len(ctx_ids)
+    stats[prefix + "empty_context"] += len(ctx_ids) == hdr_toks
+    stats[prefix + "context_trimmed"] += removed > 0
+    stats[prefix + "header_tokens"] += hdr_toks
+    stats[prefix + "prompt_words"] += len(lex_words)
+    if len(dist) == 0 and pos_words:
+        stats[f"lex_{kind}_solo"] += 1
+    if sub == "slot_hit":
+        for cls, tier, _, w in replaced_words:
+            if w in pos_words:
+                stats[f"lex_replaced_{cls}_{tier}"] += 1
+                if w in output and w in context[removed:]:
+                    stats["lex_context_reuse"] += 1
+
+
 def _selected(job, stats):
     """(key, u, plain_cut, paragraphs, script, repeats) for each selected document of job, in file order
     (documents at or past the pinyin cut, outside P1 or in the memorization probe are left out)."""
@@ -313,11 +515,11 @@ def _selected(job, stats):
             yield key, u, plain_cut, paragraphs, script, repeats
 
 
-def _slot_selected(job, stats):
-    """_selected() narrowed for slot mode and slot counting: simplified documents only, and of those a
-    slot.document_share by doc_hash(label/slot, id)."""
+def _slot_selected(job, stats, key_name="slot"):
+    """_selected() narrowed for slot/lexicon mode and slot counting: simplified documents only, and of those a
+    document_share by doc_hash(label/slot, id)."""
     config = _state["config"]
-    share_cut = int(config["slot"].get("document_share", 1.0) * 2 ** 64)
+    share_cut = int(config[key_name].get("document_share", 1.0) * 2 ** 64)
     for key, u, plain_cut, paragraphs, script, repeats in _selected(job, stats):
         if script != "hans":
             stats["slot_skipped_hant_documents"] += 1
@@ -332,13 +534,15 @@ def run_job(job):
     label, mode = config["label"], config.get("mode")
     source = source_of(job["path"])
     part, stats = Part(stores_of(config)), Counter()
-    if mode == "slot":
-        for key, u, plain_cut, paragraphs in _slot_selected(job, stats):
+    if mode in ("slot", "lexicon"):
+        tag = "slot" if mode == "slot" else "lex"
+        fn = _slot if mode == "slot" else _lexicon
+        for key, u, plain_cut, paragraphs in _slot_selected(job, stats, mode):
             plain = u < plain_cut
-            stats["slot_plain_documents" if plain else "slot_pinyin_documents"] += 1
-            rng = random.Random(doc_hash(label + "/rng", f"{key}#slot"))
+            stats[f"{tag}_plain_documents" if plain else f"{tag}_pinyin_documents"] += 1
+            rng = random.Random(doc_hash(label + "/rng", f"{key}#{tag}"))
             for paragraph in paragraphs:
-                _slot(part, stats, rng, paragraph, plain)
+                fn(part, stats, rng, paragraph, plain)
         part.save(Path(config["parts_dir"]) / job["name"])
         return job["name"], source, {s: len(part.lengths[s]) for s in part.stores}, dict(stats)
     for key, u, plain_cut, paragraphs, script, repeats in _selected(job, stats):
@@ -451,9 +655,11 @@ def build(config, export, output_dir, identity, max_groups=0):
             raise ValueError("pools.json does not match the export")
     if sha256(config["readings"]) != config["readings_sha256"]:
         raise ValueError("reading table identity mismatch")
-    slot = config.get("mode") == "slot"
-    if slot and sha256(config["slot"]["lexicon"]) != config["slot"]["lexicon_sha256"]:
+    slot = config.get("mode") in ("slot", "lexicon")
+    if config.get("mode") == "slot" and sha256(config["slot"]["lexicon"]) != config["slot"]["lexicon_sha256"]:
         raise ValueError("slot lexicon identity mismatch")
+    if config.get("mode") == "lexicon" and sha256(config["lexicon"]["lexicon"]) != config["lexicon"]["lexicon_sha256"]:
+        raise ValueError("lexicon identity mismatch")
     config = dict(config, parts_dir=str(output_dir / "parts"))
     manifest = {"format": FORMAT, "status": "partial", "stores": {}, "stats": {}}
     with ProcessPoolExecutor(config["workers"], initializer=_init, initargs=(config,)) as pool:
@@ -483,7 +689,8 @@ def build(config, export, output_dir, identity, max_groups=0):
         "config": {k: v for k, v in config.items() if k not in ("parts_dir",)},
         "max_row_groups": max_groups,
         "code_sha256": {name: sha256(here / name) for name in ("zh_pinyin.py", "zh_pinyin_data.py", "zh_typo.py")
-                        + (("zh_slot.py", "zh_readings.py") if slot else ())},
+                        + (("zh_slot.py", "zh_readings.py") if slot else ())
+                        + (("zh_lexicon.py",) if config.get("mode") == "lexicon" else ())},
         "readings_sha256": config["readings_sha256"],
         "libraries": {"sentencepiece": importlib.metadata.version("sentencepiece"),
                       **({"jieba": zh_slot.jieba_version()} if slot else {})},

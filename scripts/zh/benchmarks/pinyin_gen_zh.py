@@ -40,6 +40,8 @@ def main():
     r.add_argument("--device", default="cuda")
     r.add_argument("--limit", type=int, default=0, help="records, for smoke runs")
     r.add_argument("--shard", default="0/1", help="I/N: records whose index mod N is I (join with merge)")
+    r.add_argument("--userdb", help="user lexicon TSV for keystroke-matched prefix prompting")
+    r.add_argument("--max-lex-words", type=int, default=6)
     g = sub.add_parser("merge", help="join shard runs 0..N-1 into one run")
     g.add_argument("shards", nargs="+")
     g.add_argument("--out", required=True)
@@ -49,8 +51,11 @@ def main():
     q.add_argument("--prior", required=True)
     q.add_argument("--out", required=True)
     q.add_argument("--tokenizer", default=str(ROOT / "artifacts/tokenizers/zh-v13/zh-unigram-12288/tokenizer.model"))
+    q.add_argument("--readings", default=str(ROOT / "outputs/zh-readings/dict/vime_pinyin.dict.yaml"))
     q.add_argument("--frozen", default=str(ROOT / "outputs/benchmarks/ime-pinyin-zh-v1/frozen-r1"))
     q.add_argument("--device", default="cuda")
+    q.add_argument("--userdb", help="user lexicon TSV for keystroke-matched prefix prompting")
+    q.add_argument("--max-lex-words", type=int, default=6)
     s = sub.add_parser("report")
     s.add_argument("runs", nargs="+", help="NAME=DIR")
     s.add_argument("--base")
@@ -60,12 +65,14 @@ def main():
     if args.command == "run":
         info = pg.run(args.checkpoint, args.tokenizer, args.readings, args.frozen, args.out, args.mode, args.beam,
                       args.topk, None if args.no_prior else args.prior, args.device, args.limit,
-                      not args.no_context, tuple(map(int, args.shard.split("/"))))
+                      not args.no_context, tuple(map(int, args.shard.split("/"))),
+                      userdb=args.userdb, max_lex_words=args.max_lex_words)
         print(info)
     elif args.command == "merge":
         print(pg.merge(args.shards, args.frozen, args.out))
     elif args.command == "reprior":
-        print(pg.reprior(args.rows, args.prior, args.tokenizer, args.frozen, args.out, args.device))
+        print(pg.reprior(args.rows, args.prior, args.tokenizer, args.frozen, args.out, args.device,
+                         userdb=args.userdb, readings=args.readings, max_lex_words=args.max_lex_words))
     else:
         text = pg.report(dict(item.split("=", 1) for item in args.runs), args.lam, args.base)
         print(text)

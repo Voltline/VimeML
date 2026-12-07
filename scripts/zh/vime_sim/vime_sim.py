@@ -804,15 +804,37 @@ class Outcome:
 
 
 class Simulator:
-    def __init__(self, rime, model, lexicon, tuning, correction=None, corrections=True, race="generation"):
+    def __init__(self, rime, model, lexicon, tuning, correction=None, corrections=True, race="generation",
+                 lex_matcher=None, max_lex_words=6):
         self.rime, self.model, self.lexicon, self.t = rime, model, lexicon, tuning
         self.ct = correction or CorrectionTuning()
         self.corrections, self.race = corrections, race
         self.index = VimeIndex(model.sp, lexicon)
+        self.lex_matcher = lex_matcher
+        self.max_lex_words = max_lex_words
+
+    def _prompt_ctx(self, keys, context, texts):
+        if self.lex_matcher is None:
+            return context
+        matched = self.lex_matcher.match(keys, self.max_lex_words)
+        if not matched:
+            return context
+        from vimeml.posttraining import zh_lexicon
+        max_cand = max((len(self.model.sp.encode(t)) for t in texts), default=0)
+        budget = max(16, CONTEXT_LENGTH - max_cand)
+        ctx, _, _ = zh_lexicon.prompt_context(self.model.sp, matched, context, budget)
+        return ctx
 
     def generate(self, keys, context):
         if not self.index.reachable(keys)[0]:
             return []
+        if self.lex_matcher is not None:
+            matched = self.lex_matcher.match(keys, self.max_lex_words)
+            if matched:
+                from vimeml.posttraining import zh_lexicon
+                need_out = min(48, len(keys.replace("'", "")) // 2 + 10)
+                budget = max(16, zh_search.LIMIT - len(self.model.sp.encode(keys)) - 5 - need_out)
+                context, _, _ = zh_lexicon.prompt_context(self.model.sp, matched, context, budget)
         results, _ = zh_search.search(self.model.backend, self.model.sp, self.index, keys, context, mode="task",
                                       beam=16, topk=10)
         return [(text, score, len(ids)) for text, score, ids in results]
@@ -842,7 +864,7 @@ class Simulator:
                         if g not in {c["genuine"] for c in cands}:
                             stitched = (settled + rest["text"], g)
                 texts = [cands[i]["genuine"] for i in sentences + others] + ([stitched[1]] if stitched else [])
-                scores = self.model.scores(context, texts)
+                scores = self.model.scores(self._prompt_ctx(st["input"], context, texts), texts)
                 if scores is not None and all(map(math.isfinite, scores)):
                     rs = scores[:len(sentences) + len(others)]
                     order = model_order(len(cands), run, sentences, others, rs, kept)
@@ -905,7 +927,8 @@ class Simulator:
         if not (literal["covers"] and has_ideograph(literal["genuine"])):
             return None
         text = literal["genuine"]
-        tokens = self.model.token_scores(context, text)
+        lm_ctx = self._prompt_ctx(keys, context, [text])
+        tokens = self.model.token_scores(lm_ctx, text)
         if tokens is None:
             return None
         score = sum(lp for _, lp in tokens)
@@ -937,7 +960,8 @@ class Simulator:
                 options.append((c, getattr(ct, edit) + 0.1 * rank))
         if not options:
             return None
-        scores = self.model.scores(context, [c["genuine"] for c, _ in options], shared_start=False)
+        scores = self.model.scores(self._prompt_ctx(keys, context, [c["genuine"] for c, _ in options]),
+                                   [c["genuine"] for c, _ in options], shared_start=False)
         if scores is None:
             return None
         best = None
@@ -995,15 +1019,24 @@ class Simulator:
         if not gen:
             return None
         texts = [g[0] for g in gen]
-        appended = lead is not None and lead not in texts
-        lm = self.model.scores(context, texts + ([lead] if appended else []))
+        lm_cands = texts + ([lead] if lead is not None and lead not in texts else [])
+        lm = self.model.scores(self._prompt_ctx(keys, context, lm_cands), lm_cands)
         trace = {"keys": keys, "lead": lead, "protected": bool(protected), "full": is_full_syllables(keys),
                  "gen": [list(g) for g in gen], "lm": lm, "current": None, "tolerated": False, "extras": []}
         if lead is None or lm is None:
             return trace
+        appended = lead not in texts
         trace["current"] = lm[-1] if appended else lm[texts.index(lead)]
         trace["tolerated"] = self.lexicon.letter_spans(lead, keys) is None
-        prompt = [zh_search.BOS, zh_search.CTX] + (self.model.encode(context, MARKERS) or []) \
+        gen_ctx = context
+        if self.lex_matcher is not None:
+            matched = self.lex_matcher.match(keys, self.max_lex_words)
+            if matched:
+                from vimeml.posttraining import zh_lexicon
+                need_out = min(48, len(keys.replace("'", "")) // 2 + 10)
+                budget = max(16, zh_search.LIMIT - len(self.model.sp.encode(keys)) - 5 - need_out)
+                gen_ctx, _, _ = zh_lexicon.prompt_context(self.model.sp, matched, context, budget)
+        prompt = [zh_search.BOS, zh_search.CTX] + (self.model.encode(gen_ctx, MARKERS) or []) \
             + [zh_search.READ] + self.model.sp.encode(keys) + [zh_search.OUT]
         seen, extras = set(texts), []
         rime = [cands[i]["genuine"] for i in order if cands[i]["covers"]][:RIME_POOL_MAX]
@@ -1014,7 +1047,7 @@ class Simulator:
         task = self.model.task_scores([x for _, x in extras], prompt)
         for (k, x), s in zip(extras, task):
             if s:
-                score = self.model.scores(context, [x])
+                score = self.model.scores(self._prompt_ctx(keys, context, [x]), [x])
                 trace["extras"].append([x, s[0], s[1], k, score[0] if score else None])
         return trace
 
@@ -1092,6 +1125,8 @@ def main():
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     ap.add_argument("--userdb", help="Rime user dictionary text (phrase<TAB>syllables<TAB>commits) merged "
                                      "before Rime starts, like imported learned words / cell dictionaries")
+    ap.add_argument("--lexicon-prompt", help="optional user dictionary TSV for model prefix prompting (no Rime change)")
+    ap.add_argument("--max-lex-words", type=int, default=6)
     args = ap.parse_args()
 
     tuning = Tuning().update(args.tuning)
@@ -1103,11 +1138,18 @@ def main():
     rime = RimeClient(["wsl", "-e", "bash", "-lc", shell] if os.name == "nt" else ["bash", "-lc", shell])
     model = Model(args.checkpoint, args.tokenizer, args.device)
     lexicon = Lexicon(rime.readings())
+    lex_matcher = None
+    if args.lexicon_prompt:
+        from vimeml.posttraining import zh_lexicon
+        from vimeml.posttraining.zh_readings import ReadingTable
+        readings_path = ROOT / "outputs/zh-readings/dict/vime_pinyin.dict.yaml"
+        lex_matcher = zh_lexicon.LexiconMatcher.from_userdb(args.lexicon_prompt, ReadingTable(readings_path))
     correction = CorrectionTuning()
     for item in filter(None, args.correction_tuning.split(",")):
         name, value = item.split("=", 1)
         setattr(correction, name, type(getattr(correction, name))(float(value)))
-    sim = Simulator(rime, model, lexicon, tuning, correction, not args.no_corrections, args.race)
+    sim = Simulator(rime, model, lexicon, tuning, correction, not args.no_corrections, args.race,
+                    lex_matcher=lex_matcher, max_lex_words=args.max_lex_words)
 
     with open(args.records, encoding="utf-8") as f:
         records = [json.loads(line) for line in f if line.strip()]
