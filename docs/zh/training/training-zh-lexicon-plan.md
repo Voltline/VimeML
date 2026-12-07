@@ -100,3 +100,9 @@ All paired comparisons use sentence-cluster sign-flip (`λ = 1.6`) against unpro
 ## 7. Scope
 
 No 12K tokenizer changes, no Rime C++ changes, no 200M teacher retraining, no `test` or `blind` reads, and no Japanese changes.
+
+---
+
+## Deviations
+
+- **Pre-training `real_hit` held-out isolation fix (2026-12-07, before any training)**: During the initial Stage 1 CPU store build, the `preview.jsonl` isolation gate caught natural paragraph words belonging to `zh_slot`'s 10% `eval` hash split entering `real_hit` prompt headers (`2 / 1 / 1 / 0` preview rows across the four stores; synthetic evaluation names and `slot_hit`/`noise_only` distractor headers had `0` leaks). Before any training began, `DistractorBank.is_heldout` and `zh_pinyin_data._lexicon` were updated so `real_hit` candidates and `lexicon`-mode synthetic names strictly exclude `eval_words` and `zh_slot.is_eval(w)` (falling back to `noise_only` when a paragraph contains only held-out slot words), unit tests were expanded accordingly, stale Stage 1 outputs were removed, and all four `zh-lex-*-12k` stores were rebuilt cleanly on CPU.

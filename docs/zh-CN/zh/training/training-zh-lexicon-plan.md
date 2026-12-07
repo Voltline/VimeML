@@ -110,3 +110,9 @@
 - 修改 Rime C++ 内核打分或重训 200M 教师；
 - 读取任何 `test` 或 `blind` 集（含 `r1`/`r2` 及 `newword` test）；
 - 日文线。
+
+---
+
+## 偏离
+
+- **阶段 1 建库前修复 `real_hit` 预留评测词隔离（2026-12-07，训练开始前）**：初次在 CPU 集群构建四个 `zh-lex-*-12k` store 后的预览门禁核查中发现，`real_hit` 样本直接从原始语料段落的 `zh_slot` 候选里抽取自然出现词，使得 4 个 store 的 `preview.jsonl` 提示头里分别出现 `2 / 1 / 1 / 0` 个落入 `zh_slot` 10% `eval` 哈希桶的原句词（合成评测人名及 `slot_hit`/`noise_only` 干扰词均为 `0`）。在启动任何模型训练前，已收紧 `DistractorBank.is_heldout` 与 `zh_pinyin_data._lexicon`：`real_hit` 与 `lexicon` 模式下的合成人名均严格过滤 `eval_words` 及 `zh_slot.is_eval(w)`（若整段候选全部属于预留集合，则回退为 `noise_only`），补充了单测断言并删除旧产物后在 CPU 集群从零重编全部四个 `zh-lex-*-12k` store。

@@ -162,14 +162,21 @@ class LexiconStoreBuildTest(unittest.TestCase):
                 self.assertEqual(ex["labels"][: first - 1], [-100] * (first - 1))
                 self.assertEqual(ex["labels"][first - 1 :], ids[first:])
 
-            # Held-out eval names must never appear in preview outputs
+            # Held-out eval names must never appear in outputs, and ZERO held-out eval words may appear in headers
             held = {n for n, _ in data["names"]["eval"]}
+            eval_all = held | {w for c in data["classes"].values() for w, _, _ in c["eval"]}
             preview = [json.loads(x) for x in (tmp / "a/preview.jsonl").read_text("utf-8").splitlines()]
             self.assertGreater(len(preview), 0)
             for row in preview:
-                target = row.get("output", row.get("text", ""))
+                is_plain = row.get("store") == "plain"
+                target = row.get("text", "") if is_plain else row.get("output", "")
                 for name in held:
                     self.assertNotIn(name, target)
+                parts = (row.get("text", "") if is_plain else row.get("context", "")).split("\x1e")
+                hdr = parts[1] if len(parts) >= 3 else ""
+                for pw in filter(None, hdr.split("\x1f")):
+                    self.assertNotIn(pw, eval_all)
+                    self.assertFalse(S.is_eval(pw))
 
 
 if __name__ == "__main__":

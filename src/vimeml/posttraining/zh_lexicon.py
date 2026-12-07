@@ -238,9 +238,10 @@ class DistractorBank:
     """In-memory training bank of 2-6 Han words excluding all held-out evaluation words."""
 
     def __init__(self, table, lexicon_data):
-        eval_words = {w for c in lexicon_data["classes"].values() for w, _, _ in c["eval"]} | {
-            n for n, _ in lexicon_data["names"]["eval"]
-        }
+        self.eval_words = frozenset(
+            {w for c in lexicon_data["classes"].values() for w, _, _ in c["eval"]}
+            | {n for n, _ in lexicon_data["names"]["eval"]}
+        )
         by_syls = {}
         by_inits = {}
 
@@ -249,7 +250,7 @@ class DistractorBank:
                 return
             if not zh_slot.HAN.fullmatch(word):
                 return
-            if word in eval_words or zh_slot.is_eval(word):
+            if self.is_heldout(word):
                 return
             ts = tuple(syls)
             if len(ts) != len(word):
@@ -266,6 +267,10 @@ class DistractorBank:
 
         self.by_syls = {k: sorted(v) for k, v in by_syls.items()}
         self.by_inits = {k: sorted(v) for k, v in by_inits.items()}
+
+    def is_heldout(self, word):
+        """True if `word` belongs to the held-out evaluation classes/names or the 10% eval hash split."""
+        return word in self.eval_words or zh_slot.is_eval(word)
 
     def draw_for_units(self, rng, units, is_full_kind, avoid_text, avoid_words, k):
         """Draw up to k keystroke-compatible distractors absent from `avoid_text` and `avoid_words`."""

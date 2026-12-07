@@ -111,6 +111,7 @@ def _init(config):
         _state["lexicon"] = zh_slot.SlotLexicon(data, "train", config[mode]["rare_share"])
         if mode == "lexicon":
             _state["distractors"] = zh_lexicon.DistractorBank(_state["pinyin"].table, data)
+            _state["lexicon"].names.exclude = _state["lexicon"].names.exclude | _state["distractors"].eval_words
     if mode in ("slot", "slot-count", "lexicon"):
         zh_slot.posseg("初始化")
 
@@ -311,6 +312,7 @@ def _lexicon(part, stats, rng, text, plain):
     if not candidates:
         stats["lex_paragraphs_without_slot"] += 1
         return
+    real_candidates = [c for c in candidates if not distractors.is_heldout(c[0])]
     subs = ("slot_hit", "real_hit", "noise_only")
     sub = rng.choices(subs, weights=[lex["slot_hit_share"], lex["real_hit_share"], lex["noise_only_share"]])[0]
     max_words, solo_prob = lex["max_words"], lex["solo_probability"]
@@ -320,16 +322,19 @@ def _lexicon(part, stats, rng, text, plain):
         work_text = text
         if sub == "slot_hit":
             rep = zh_slot.replace(rng, text, candidates, lexicon, lex["max_slots"])
-            if rep is None:
-                sub = "real_hit"
+            if rep is None or any(distractors.is_heldout(w) for _, _, _, w in rep[3]):
+                sub = "real_hit" if real_candidates else "noise_only"
             else:
                 work_text, forced, _, replaced_words = rep
                 for a, b, syls in forced:
                     forced_by_word[work_text[a:b]] = syls
-                pos_words = [w for _, _, _, w in replaced_words]
+                pos_words = [w for _, _, _, w in replaced_words if not distractors.is_heldout(w)]
         if sub == "real_hit":
-            chosen = rng.sample(candidates, rng.randint(1, min(2, len(candidates))))
-            pos_words = [c[0] for c in chosen]
+            if not real_candidates:
+                sub = "noise_only"
+            else:
+                chosen = rng.sample(real_candidates, rng.randint(1, min(2, len(real_candidates))))
+                pos_words = [c[0] for c in chosen]
 
         body_ids = sp.encode(work_text)
         total = len(body_ids)
@@ -386,8 +391,8 @@ def _lexicon(part, stats, rng, text, plain):
     forced, replaced_words, pos_words = (), [], []
     if sub == "slot_hit":
         rep = zh_slot.replace(rng, text, candidates, lexicon, lex["max_slots"])
-        if rep is None:
-            sub = "real_hit"
+        if rep is None or any(distractors.is_heldout(w) for _, _, _, w in rep[3]):
+            sub = "real_hit" if real_candidates else "noise_only"
         else:
             new_text, forced, occurrences, replaced_words = rep
             span_start, span_end, _ = rng.choice(occurrences)
@@ -396,17 +401,20 @@ def _lexicon(part, stats, rng, text, plain):
                 stats[f"skip_{kind}"] += 1
                 return
             context, keys, output, info = sample
-            pos_words = list(dict.fromkeys(w for _, _, _, w in replaced_words if w in output))
+            pos_words = list(dict.fromkeys(w for _, _, _, w in replaced_words if w in output and not distractors.is_heldout(w)))
     if sub == "real_hit":
-        all_occ = [(a, b, w) for w, _, spans in candidates for a, b in spans]
-        span_start, span_end, picked_word = rng.choice(all_occ)
-        sample = pinyin.sample(rng, text, kind, (span_start, span_end))
-        if sample is None:
-            stats[f"skip_{kind}"] += 1
-            return
-        context, keys, output, info = sample
-        pos_words = list(dict.fromkeys([picked_word] + [w for w, _, _ in candidates if w != picked_word and w in output]))[:2]
-    elif sub == "noise_only":
+        if not real_candidates:
+            sub = "noise_only"
+        else:
+            all_occ = [(a, b, w) for w, _, spans in real_candidates for a, b in spans]
+            span_start, span_end, picked_word = rng.choice(all_occ)
+            sample = pinyin.sample(rng, text, kind, (span_start, span_end))
+            if sample is None:
+                stats[f"skip_{kind}"] += 1
+                return
+            context, keys, output, info = sample
+            pos_words = list(dict.fromkeys([picked_word] + [w for w, _, _ in real_candidates if w != picked_word and w in output]))[:2]
+    if sub == "noise_only":
         sample = pinyin.sample(rng, text, kind)
         if sample is None:
             stats[f"skip_{kind}"] += 1
