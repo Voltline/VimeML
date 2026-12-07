@@ -57,6 +57,7 @@
 | [下一代 Loop20M-v2 架构设计与研发计划](zh/training/training-zh-loop20m-v2-plan.md) | 2026-12-04 起草、2026-12-06 训练前修订：主线改为无循环窄深结构（`b0_arch2_l12`，`a1_deep_l18` 为锚点），循环双出口只留 `b2` 一组探索；训练前先用随机权重导出 `kvbatch-v5` 上真机摸底；Stage 3 同音难例 SimPO 先在现网 `c40` 上做，奖励等于部署打分；少 token 偏置先试每 token 常数 β；进入确认的结构至少 2 个 seed；新建并冻结 r2 口语与公开拼音 test；iPhone 13 Pro 内存、延迟与冷启动门禁；日文继续用 v6 |
 | [新词槽位替换增强计划](zh/training/training-zh-newword-plan.md) | 2026-12-06 起草，训练前提交：在 `colloq-c40` 上继续训练，用 jieba 标出人名、地名、机构名、术语槽位，换成同类词（合成人名、语料罕见词，另留评测专用词），上下文同词同换，纯文本与拼音样本都做，`ce_only`；`nw-ctrl` / `nw-s10` / `nw-s20` 三臂各 1 万次更新，胜出臂加第二个 seed；主指标是新词 development 集（无上下文 / 上文提及），守门为原句、口语集与公开拼音集 development，以及本地 Vime 复刻上的同音干扰词库；只换模型，不改客户端。结果：主指标 A+B 重排 Top-1 分别 +1.6 / +2.4 点显著高于 `nw-ctrl`，但 `nw-s10` 原句守门 −0.9 点、`nw-s20` 守门 1–3 分别 −0.9 / −0.6 / −0.6 点均超 0.5 点上限，计划结束 |
 | [词库提示增强计划](zh/training/training-zh-lexicon-plan.md) | 2026-12-07 起草，训练前提交（衔接新词计划第 5.5 节）：不改 12K 词表与模型结构，按键匹配用户词库至多 6 词，以 `\x1e...\x1e` 置于上下文前缀让 Task 与 LM 双头可见；混训 `slot_hit` / `real_hit` / 纯同音干扰拒抄 `noise_only`（`ce_only`）；`lex-p15` / `lex-p25`（对比 `nw-ctrl`）及 `-s2`，主指标为千词混测 `newword-userdb` 下新词集 A+B 重排 Top-1，守门为空提示原句/口语/公开集、集群同音干扰词库及本地 `vime_sim` |
+| [新词复用增强计划](zh/training/training-zh-newword-reuse-plan.md) | 2026-12-07 起草，训练前提交（新词槽位计划的后续：其收益集中在上文复用，守门未过）：槽位模式加 `reuse = true`，只在新词首次出现之后计 loss（拼音样本目标为非首次出现且上文含首次出现，纯文本窗口 `first` 跳过首次出现），段内复用加同类伙伴句复用，只用 `PER` / `LOC` / `ORG`；`rs-p05` / `rs-p10` 对比 `nw-ctrl`，胜出臂加第二个 seed；主指标为新词集 B 子集重排 Top-1，守门 1–4 与新词计划相同 |
 
 ### 桌面模型：200M 与 800M
 
