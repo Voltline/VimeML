@@ -163,3 +163,18 @@ Subset `B` breakdown by class and input form (rescored Top-1 / new-word hit):
 - `rs-p05` beats `nw-ctrl` on primary subset `B` (`30.7%`, `+6.0`, `p = 5e-05`) and clears all of Guards 1–3; `rs-p10` reaches `31.1%` (`+6.4`, `p = 5e-05`) on `B` but drops `0.6` points on Guard 1 (`> 0.5` ceiling) and fails.
 - Confirmation seed `rs-p05-s2` also clears `nw-ctrl` on `B` (`31.1%`, `+6.4`, `p = 5e-05`) and passes Guards 1–3 (`−0.2` / `−0.3` / `−0.1` points).
 - Per Section 6.3, `nw-ctrl`, `rs-p05`, and `rs-p05-s2` proceed to the local Guard 4 run; if passed, confirmation moves to `r2` tests and Mac Core ML alignment.
+
+### Guard 4: local Vime replica with the homophone-noise lexicon (2026-12-08)
+
+Colloquial development, 4,552 inputs (770 full pinyin, 3,782 abbreviated), with the 882 homophone-noise words of Section 1 of the slot plan imported into the Rime user dictionary, generation-first race order. The models run in PyTorch FP32; the sha256 of the three final.pt files match the upload manifest. Top-1 is rank = 1; paired against `nw-ctrl` with the sentence-cluster sign-flip.
+
+| Arm | Subset | Inputs | `nw-ctrl` | Arm (diff, +/−, p) |
+| --- | --- | ---: | ---: | --- |
+| `rs-p05` | all | 4,552 | `38.77%` | `38.88%` (`+0.11`, `+47/−42`, `p = 0.72`, pass) |
+| `rs-p05` | full | 770 | `71.04%` | `71.30%` (`+0.26`, `+7/−5`, `p = 0.78`) |
+| `rs-p05` | abbreviated | 3,782 | `32.21%` | `32.28%` (`+0.08`, `+40/−37`, `p = 0.85`) |
+| `rs-p05-s2` | all | 4,552 | `38.77%` | `38.60%` (`−0.18`, `+60/−68`, `p = 0.60`, pass) |
+| `rs-p05-s2` | full | 770 | `71.04%` | `70.78%` (`−0.26`, `+8/−10`, `p = 0.82`) |
+| `rs-p05-s2` | abbreviated | 3,782 | `32.21%` | `32.05%` (`−0.16`, `+52/−58`, `p = 0.69`) |
+
+Both `rs-p05` and `rs-p05-s2` pass Guard 4. Per Section 6.3, next come test confirmation (once Loop20M-v2 Phase 0d freezes the r2 colloquial and public pinyin tests and the new-word test version is built from them) and Mac Core ML alignment. `colloq-c40` stays deployed until confirmation passes.
