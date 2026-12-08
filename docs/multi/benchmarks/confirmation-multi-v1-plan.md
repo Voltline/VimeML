@@ -57,3 +57,10 @@ Both `1b` and `200m-kd` must reproduce judged development scores with zero fallb
 - **`vimeml-multi-v1-200m`**: evaluates `200m-kd` against seven external gates (ZH public/colloq >= `zh-v2-20m`, Standard >= `zh-v1`, JA kana > `V4.2`, JA kana/colloq >= `ja-v6-20m`, EN KSR >= `50.0%` & positive sign-flip) plus five `200m-ce -> 200m-kd` distillation consistency guards. Ships `multi-200m-32k-kd` if all pass; otherwise falls back to `multi-200m-32k` if it passes all seven external gates.
 
 Results are recorded once in `outputs/benchmarks/multi-v1-confirmation/consumption.json`.
+
+---
+
+## 5. Execution record (`run-01`, 2026-12-08)
+
+- **Consumption ledger:** `status = "finished"` (`opened_head = cbb977d1fbbf76546f8354254b688bfa061f5dbf`; post-inference shard-merge ledger fix `443250f05257b541ec586603e28d375eb4ed9277` with zero model inference rerun; `summary_sha256 = 39756f1d7f8bc2497432434efccb89486ce5918648a19bece916cde9ac8bb41b`).
+- **Outcome & recorded deviation:** `passed_1b = true` (`ships_1b = "multi-1b-32k"`, `10 / 10` gates passed); `200m-kd` cleared `11 / 12` checks and `5 / 5` distillation consistency guards while missing only the cross-family Chinese colloquial guard against dialogue-post-trained `vimeml-zh-v2-20m` (`40.51%` vs `42.36%`, `-1.85` pts, `p = 0.0140`, `passed_200m = false`), and is shipped alongside `1b/` in `Voltline/vimeml-multi-v1` as a documented deviation. See [confirmation report](../reports/multi-v1-confirmation-20261208/report.md).

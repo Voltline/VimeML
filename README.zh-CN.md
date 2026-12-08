@@ -4,6 +4,7 @@
 
 - **中文**：v2 模型直接从拼音按键生成整句，同时给 librime（雾凇）候选重排、预测下一个词，三件事由同一个模型完成。
 - **日文**：v6 模型直接从假名读音生成转换结果，并利用左文把 AzooKey 候选和自己生成的候选一起重排。
+- **三语**：`vimeml-multi-v1` 在共享 32,768 词表下提供 `1b`（`1,041.9M`）与蒸馏 `200m`（`202.7M`）桌面 PyTorch 模型，覆盖中文拼音生成/重排/联想、日文假名生成/重排与英文纯 LM 下一词/前缀补全。
 
 这些是输入法专用的自定义 PyTorch 模型，不是指令微调助手，也不接入 Transformers `AutoModel`。
 
@@ -20,6 +21,8 @@
 | **vimeml-ja-v6-20m** | 日文 | 20,036,736 | iPhone：假名生成与 AzooKey 重排（Core ML INT8） | [Voltline/vimeml-ja-v6](https://huggingface.co/Voltline/vimeml-ja-v6) `20m/` |
 | V4.2 | 日文 | 15,070,848 | iPhone：AzooKey 重排；Vime 中已由 v6-20m 取代（不作回退） | [Voltline/vimeml-tiny-ja-v4.2](https://huggingface.co/Voltline/vimeml-tiny-ja-v4.2) |
 | V2.1 | 日文 | 12,537,920 | 上一部署版本 | [Voltline/vimeml-tiny-ja-v2.1](https://huggingface.co/Voltline/vimeml-tiny-ja-v2.1) |
+| **vimeml-multi-v1-1b** | 中 / 日 / 英 | 1,041,855,232 | 桌面（PyTorch）：中文拼音、日文假名、英文联想与前缀补全 | [Voltline/vimeml-multi-v1](https://huggingface.co/Voltline/vimeml-multi-v1) `1b/` |
+| **vimeml-multi-v1-200m** | 中 / 日 / 英 | 202,670,976 | 桌面（PyTorch，1B 蒸馏）：轻量三语伴随版本（含中文口语偏差说明） | [Voltline/vimeml-multi-v1](https://huggingface.co/Voltline/vimeml-multi-v1) `200m/` |
 | V1 | 日文 | 7,386,624 | 基线 | [Voltline/vimeml-tiny-ja-v1](https://huggingface.co/Voltline/vimeml-tiny-ja-v1) |
 
 每个发布包含推理权重（不含优化器状态）、分词器、Core ML 包、冻结的源码副本和聚合评测结果。训练 checkpoint、语料和私有基准文本不公开。
@@ -94,6 +97,17 @@ V4.2 与 V2.1 差异不显著：预注册的 Standard v2 blind 上 598/729 对 5
 
 详见[评测](docs/zh-CN/ja/evaluation.md)、[V4.2 训练](docs/zh-CN/ja/training/training-v42.md)、[V4.2 Core ML](docs/ja/reports/mac-20261020/v42-coreml.md)（英文）、[V4.4 消融](docs/zh-CN/ja/training/training-v44.md)、[确认评分结果](docs/zh-CN/ja/benchmarks/confirmation-v2-results-20261021.md)。
 
+## 三语
+
+| 模型 | 参数量 | 词表 | 中文 `r2` / Standard `full` | 日文 `kana` / `colloq` 宽松 | 英文 KSR | 发布 |
+| --- | ---: | ---: | --- | --- | ---: | --- |
+| `vimeml-multi-v1-200m` (`multi-200m-32k-kd`) | 202,670,976 | 32,768 | 57.38% / 94.60% | 89.67% / 90.33% | 64.72% | [Voltline/vimeml-multi-v1](https://huggingface.co/Voltline/vimeml-multi-v1) `200m/` |
+| `vimeml-multi-v1-1b` (`multi-1b-32k`) | 1,041,855,232 | 32,768 | 61.39% / 94.81% | 89.17% / 91.83% | 67.05% | [Voltline/vimeml-multi-v1](https://huggingface.co/Voltline/vimeml-multi-v1) `1b/` |
+
+两个发布版本共用 `Arch2Decoder` 架构（`context_length = 512`、32,768 词 SentencePiece Unigram、RoPE、4:1 GQA、逐头 QK-norm），在清理后的 FineWeb（`sample/100BT`）、FineWeb-2 `cmn_Hani` 与 `jpn_Jpan`、LCCC-base 及中/日联合读音样本上完成一遍混排训练（`163.35B` packed tokens）。`vimeml-multi-v1-1b` 通过十项预注册确认检验；`vimeml-multi-v1-200m` 通过 `11 / 12` 项检验，因不含豆瓣/MMChat/贴吧中文口语后训练而在中文口语拼音上低于单语 `vimeml-zh-v2-20m`（`40.51%` 对 `42.36%`，`p = 0.0140`），按记录在案的跨系列偏离协同发布。`multi-1b-48k` 保留为研发对照。
+
+详见[三语方案](docs/zh-CN/multi/training/training-multi-v1-plan.md)、[开发集评测报告](docs/zh-CN/multi/reports/multi-v1-eval-20261206/report.md)、[桌面端发布范围](docs/zh-CN/multi/release-multi-v1-plan.md)、[确认报告](docs/zh-CN/multi/reports/multi-v1-confirmation-20261208/report.md)。
+
 ## 安装
 
 Python ≥ 3.11。
@@ -113,10 +127,10 @@ python -m pip install -e .
 | 路径 | 内容 |
 | --- | --- |
 | `src/vimeml/` | 语料处理、分词、训练、评测和部署 |
-| `scripts/` | 命令入口：按语言线分 `zh/`、`ja/`，共用的在 `common/`，其下再按子系统分 |
-| `configs/` | 带版本的实验与数据配置，分 `zh/`、`ja/` |
+| `scripts/` | 命令入口：按语言线分 `zh/`、`ja/`、`multi/`，共用的在 `common/`，其下再按子系统分 |
+| `configs/` | 带版本的实验与数据配置，分 `zh/`、`ja/`、`multi/` |
 | `requirements/` | 附加依赖 |
-| `docs/` | 英文文档与按日期的实验记录，分 `zh/`、`ja/` |
+| `docs/` | 英文文档与按日期的实验记录，分 `zh/`、`ja/`、`multi/` |
 | `docs/zh-CN/` | 中文文档；以中文注册的计划以中文版为准 |
 | `examples/ios/` | Core ML 探针、SentencePiece 桥接、历史接入代码 |
 | `templates/` | 产物交接模板 |

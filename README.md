@@ -4,6 +4,7 @@ Compact causal language models for the Vime input method.
 
 - **Chinese.** The v2 models generate sentences directly from pinyin keys, rerank librime (rime-ice) candidates and predict the next phrase. One model does all three jobs.
 - **Japanese.** The v6 models generate the conversion directly from a kana reading and rerank AzooKey candidates together with their own, using left context.
+- **Trilingual.** `vimeml-multi-v1` pairs `1b` (`1,041.9M`) and distilled `200m` (`202.7M`) desktop PyTorch models with a shared 32,768-piece vocabulary for Chinese pinyin conversion/reranking/prediction, Japanese kana conversion/reranking, and English pure-LM next-word/prefix completion.
 
 These are custom PyTorch models for input methods. They are not instruction-tuned assistants and not Transformers `AutoModel` integrations.
 
@@ -20,6 +21,8 @@ These are custom PyTorch models for input methods. They are not instruction-tune
 | **vimeml-ja-v6-20m** | Japanese | 20,036,736 | iPhone: kana-to-text generation and AzooKey rerank (Core ML INT8) | [Voltline/vimeml-ja-v6](https://huggingface.co/Voltline/vimeml-ja-v6) `20m/` |
 | V4.2 | Japanese | 15,070,848 | iPhone: AzooKey rerank; replaced by v6-20m in Vime (no fallback) | [Voltline/vimeml-tiny-ja-v4.2](https://huggingface.co/Voltline/vimeml-tiny-ja-v4.2) |
 | V2.1 | Japanese | 12,537,920 | Previous deployment | [Voltline/vimeml-tiny-ja-v2.1](https://huggingface.co/Voltline/vimeml-tiny-ja-v2.1) |
+| **vimeml-multi-v1-1b** | ZH / JA / EN | 1,041,855,232 | Desktop (PyTorch): ZH pinyin, JA kana, EN next/prefix LM | [Voltline/vimeml-multi-v1](https://huggingface.co/Voltline/vimeml-multi-v1) `1b/` |
+| **vimeml-multi-v1-200m** | ZH / JA / EN | 202,670,976 | Desktop (PyTorch, KD from 1B): lighter trilingual companion (recorded ZH colloquial deviation) | [Voltline/vimeml-multi-v1](https://huggingface.co/Voltline/vimeml-multi-v1) `200m/` |
 | V1 | Japanese | 7,386,624 | Baseline | [Voltline/vimeml-tiny-ja-v1](https://huggingface.co/Voltline/vimeml-tiny-ja-v1) |
 
 Each release holds inference weights (no optimizer state), the tokenizer, Core ML packages, a frozen copy of the source, and aggregate evaluation results. Training checkpoints, corpora and private benchmark text are not published.
@@ -94,6 +97,17 @@ V4.2 and V2.1 are not significantly different. On the preregistered Standard v2 
 
 Details: [evaluation](docs/ja/evaluation.md), [V4.2 training](docs/ja/training/training-v42.md), [V4.2 Core ML](docs/ja/reports/mac-20261020/v42-coreml.md), [V4.4 ablation](docs/ja/training/training-v44.md), [confirmation results (Chinese)](docs/zh-CN/ja/benchmarks/confirmation-v2-results-20261021.md).
 
+## Trilingual
+
+| Model | Parameters | Vocabulary | ZH `r2` / Standard `full` | JA `kana` / `colloq` lenient | EN KSR | Release |
+| --- | ---: | ---: | --- | --- | ---: | --- |
+| `vimeml-multi-v1-200m` (`multi-200m-32k-kd`) | 202,670,976 | 32,768 | 57.38% / 94.60% | 89.67% / 90.33% | 64.72% | [Voltline/vimeml-multi-v1](https://huggingface.co/Voltline/vimeml-multi-v1) `200m/` |
+| `vimeml-multi-v1-1b` (`multi-1b-32k`) | 1,041,855,232 | 32,768 | 61.39% / 94.81% | 89.17% / 91.83% | 67.05% | [Voltline/vimeml-multi-v1](https://huggingface.co/Voltline/vimeml-multi-v1) `1b/` |
+
+Both published checkpoints share an `Arch2Decoder` layout (`context_length = 512`, 32,768 SentencePiece Unigram vocabulary, RoPE, 4:1 GQA, QK-norm) trained on one pass of cleaned FineWeb (`sample/100BT`), FineWeb-2 `cmn_Hani` + `jpn_Jpan`, LCCC-base, and Chinese/Japanese joint reading samples (`163.35B` packed tokens). `vimeml-multi-v1-1b` passes all ten preregistered confirmation checks; `vimeml-multi-v1-200m` passes `11 / 12` checks and is shipped with a recorded cross-family deviation on Chinese colloquial pinyin (`40.51%` vs dialogue-post-trained `vimeml-zh-v2-20m` `42.36%`, `p = 0.0140`). `multi-1b-48k` stays research-only.
+
+Details: [trilingual plan](docs/multi/training/training-multi-v1-plan.md), [development evaluation](docs/multi/reports/multi-v1-eval-20261206/report.md), [desktop release scope](docs/multi/release-multi-v1-plan.md), [confirmation report](docs/multi/reports/multi-v1-confirmation-20261208/report.md).
+
 ## Installation
 
 Python 3.11 or later.
@@ -113,10 +127,10 @@ To run a released model, use the Hugging Face bundle on its own: each one includ
 | Path | Contents |
 | --- | --- |
 | `src/vimeml/` | Corpus processing, tokenization, training, evaluation and deployment |
-| `scripts/` | Command-line entry points: `zh/` and `ja/` per language line, `common/` shared, each split by subsystem |
-| `configs/` | Versioned experiment and data configurations, in `zh/` and `ja/` |
+| `scripts/` | Command-line entry points: `zh/`, `ja/`, and `multi/` per line, `common/` shared, each split by subsystem |
+| `configs/` | Versioned experiment and data configurations, in `zh/`, `ja/`, and `multi/` |
 | `requirements/` | Extra dependency pins |
-| `docs/` | English documentation and dated experiment records, in `zh/` and `ja/` |
+| `docs/` | English documentation and dated experiment records, in `zh/`, `ja/`, and `multi/` |
 | `docs/zh-CN/` | Chinese documentation; the reference text for plans registered in Chinese |
 | `examples/ios/` | Core ML probe, SentencePiece bridge, historical client integration |
 | `templates/` | Artifact exchange templates |

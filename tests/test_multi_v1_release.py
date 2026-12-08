@@ -366,7 +366,12 @@ class MultiV1ReleaseTest(unittest.TestCase):
                     "zh_colloq_r2": {"1b": pin, "200m-kd": pin, "zh-v2-20m": pin},
                     "zh_standard_blind": {
                         "full": {"1b": {"all": {"top1": 1370, "top1_rate": 0.948}}, "200m-kd": {"all": {"top1": 1367, "top1_rate": 0.946}}},
-                        "abbrev": {"rime": {"all": {"top1": 147}}, "zh-v1": {"all": {"top1": 337}}, "1b": {"all": {"top1": 339, "top1_rate": 0.3516}}, "200m-kd": {"all": {"top1": 330, "top1_rate": 0.3423}}},
+                        "abbrev": {
+                            "rime": {"all": {"top1": 147}},
+                            "zh-v1": {"all": {"top1": 337}},
+                            "1b": {"all": {"n": 964, "top1": 339, "top1_rate": 0.3516}},
+                            "200m-kd": {"all": {"n": 964, "top1": 330, "top1_rate": 0.3423}},
+                        },
                     },
                     "ja_kana": {"1b": ja_t, "200m-kd": ja_t},
                     "ja_colloq": {"1b": ja_t, "200m-kd": ja_t},
@@ -382,9 +387,12 @@ class MultiV1ReleaseTest(unittest.TestCase):
                 },
             }
             m_meta = {"checkpoint_step": 318382, "parameter_count": 202670976}
-            readme = hf_builder._build_readme(m_meta, m_meta, "multi-200m-32k-kd", confirm_sum, {}, {})
+            dev_info = {"missed_gate": "zh_colloq_not_below_zh_v2_20m", "candidate_top1": 40.51, "monolingual_zh_v2_20m_top1": 42.36, "diff_points": -1.85, "cluster_sign_flip_p": 0.014, "gates_passed": "11/12"}
+            readme = hf_builder._build_readme(m_meta, m_meta, "multi-200m-32k-kd", confirm_sum, {}, {}, deviation_200m=dev_info)
             self.assertIn("90.00", readme)
             self.assertIn("75.00", readme)
+            self.assertIn("blind abbrev (`964`)", readme)
+            self.assertIn("Recorded release deviation", readme)
 
 
 if __name__ == "__main__":

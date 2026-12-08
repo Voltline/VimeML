@@ -5,7 +5,7 @@
 This document records the architecture, trilingual corpus construction, dual-vocabulary tokenizer design, mixture accounting, and training/distillation recipes for **`vimeml-multi-v1`** (Chinese / Japanese / English).
 
 > [!NOTE]
-> **Research status (2026-12-06):** All runs documented here are **research-only development candidates**. All offline evaluations reported alongside this plan use `validation` and `development` splits only; `test` and `blind` splits remain unopened and unread. Local desktop latency benchmarking, on-device packaging, and release confirmation are deferred; `vimeml-zh-v2-*` and `vimeml-ja-v6-*` remain the current released models.
+> **Release and research status (2026-12-08):** After the 2026-12-06 offline `development` / `validation` evaluation, `multi-1b-32k` (`vimeml-multi-v1-1b`) and `multi-200m-32k-kd` (`vimeml-multi-v1-200m`, with a recorded cross-family Chinese colloquial deviation) completed single-use `test` / `blind` confirmation ([confirmation report](../reports/multi-v1-confirmation-20261208/report.md)) for desktop FP32 release in `Voltline/vimeml-multi-v1`; `multi-200m-32k` and `multi-1b-48k` remain research-only references.
 
 ---
 

@@ -51,4 +51,4 @@ RELEASE.json
 SHA256SUMS.txt
 ```
 
-- Confirmation report links, source commit ID, and Hugging Face revision will be appended after execution completes.
+- Confirmation (`run-01`, [confirmation report](reports/multi-v1-confirmation-20261208/report.md), `summary_sha256` `39756f1d7f8bc2497432434efccb89486ce5918648a19bece916cde9ac8bb41b`): `vimeml-multi-v1-1b` (`multi-1b-32k`) passed all `10 / 10` checks; `vimeml-multi-v1-200m` (`multi-200m-32k-kd`) passed `11 / 12` checks (including `5 / 5` `kd_vs_ce` consistency checks and `+1.22` pt EN KSR gain over CE) and missed only the cross-family Chinese colloquial guard against dialogue-post-trained `vimeml-zh-v2-20m` (`40.51%` vs `42.36%`, `-1.85` pts, `p = 0.0140`), and ships alongside `1b/` in `Voltline/vimeml-multi-v1` as a recorded cross-family deviation. Source commit ID and Hugging Face revision will be appended after Phase 3 upload completes.

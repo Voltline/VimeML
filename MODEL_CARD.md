@@ -71,6 +71,20 @@ Test results under preregistered plans, each split opened once:
 
 Core ML packages are INT8 block-32, FP32 compute, CPU-only, iOS 18. The v2-20m batched KV package is 23.3 MB. Its INT8 search matched the FP32 fixture on the shown top 1 in 122 of 125 cases, one short of the 123 gate; the release went ahead as a recorded deviation, since generation is behind a development switch and scoring aligns at 1.7e-5. The pinyin benchmarks keep only sentences where three automatic readers agree; their readings were not hand-reviewed. The models have no safety tuning, and the Vime client filters their output with its own keyword blocking. Details: [README](README.md#chinese), [release scope](docs/zh/release-zh-v2-plan.md).
 
+## Trilingual models
+
+| Model | Parameters | Use | Release |
+| --- | ---: | --- | --- |
+| vimeml-multi-v1-1b | 1,041,855,232 | Desktop (FP32 PyTorch): ZH pinyin gen/rerank/predict, JA kana gen/rerank, EN next/prefix LM | [Voltline/vimeml-multi-v1](https://huggingface.co/Voltline/vimeml-multi-v1) `1b/` |
+| vimeml-multi-v1-200m | 202,670,976 | Desktop (FP32 PyTorch, 1B-distilled): lighter trilingual companion (recorded ZH colloquial deviation) | [Voltline/vimeml-multi-v1](https://huggingface.co/Voltline/vimeml-multi-v1) `200m/` |
+
+Both models use `Arch2Decoder` (`context_length = 512`, `pack_length = 2048` block-diagonal causal windows, Pre-RMSNorm, SwiGLU, RoPE `θ = 10000`, 4:1 GQA with `head_dim = 64` and QK-norm, tied embeddings, 32,768-piece SentencePiece Unigram vocabulary): `1b` has `d_model = 2048`, 22 layers, and `d_ff = 5504`; `200m` has `d_model = 896`, 16 layers, and `d_ff = 2432`. Both consume one epoch (`163.35B` packed tokens, `318,382` updates) of FineWeb `sample/100BT`, FineWeb-2 `cmn_Hani` + `jpn_Jpan`, LCCC-base, and Chinese/Japanese joint reading samples without Douban/MMChat/Tieba; `200m` adds `40,000` online logit-distillation updates (`20.52B` packed tokens) from `1b`.
+
+Preregistered single-use confirmation results (`run-01`, zero fallbacks):
+
+- `vimeml-multi-v1-1b` (`10 / 10` checks passed): ZH public `r2` rescored Top-1 `61.39%` (`+7.03` pts vs `zh-v2-20m`, `p = 5.00e-5`; gen `51.54%`), ZH colloquial `r2` rescored Top-1 `44.95%` (`+2.59` pts vs `zh-v2-20m`, `p = 0.00135`), Standard `blind` full `94.81%` (`zh-v1` `93.77%`), JA `kana` lenient Top-1 `89.17%` (`V4.2` `85.00%`, `p = 0.000550`; `ja-v6-20m` `88.00%`), JA `colloq` lenient Top-1 `91.83%` (`ja-v6-20m` `89.50%`, `p = 0.00258`; `ja-v6-200m` `90.00%`, `p = 0.0192`), and EN `ime-en-v1` KSR `67.05%` (Next-Word Top-1 `23.75%`, Prefix `p2` `66.00%`).
+- `vimeml-multi-v1-200m` (`multi-200m-32k-kd`, `11 / 12` checks passed): clears `5 / 5` `kd_vs_ce` consistency guards (`en_ksr` `64.72%` vs CE `63.50%`, `+1.22` pt, `p = 0.0437`), ZH public `r2` `57.38%` (`+3.02` pts vs `zh-v2-20m`, `p = 0.00555`), Standard `blind` full `94.60%`, JA `kana` lenient Top-1 `89.67%` (`+28` vs `V4.2`, `p = 0.000250`; `+10` vs `ja-v6-20m`, `p = 0.0463`), and JA `colloq` lenient Top-1 `90.33%`. It misses the cross-family Chinese colloquial guard (`40.51%` vs Chinese-only dialogue-post-trained `vimeml-zh-v2-20m` `42.36%`, `-1.85` pts, `p = 0.0140`) and ships alongside `1b/` as a recorded deviation. `multi-1b-48k` stays research-only. Details: [release scope](docs/multi/release-multi-v1-plan.md), [confirmation report](docs/multi/reports/multi-v1-confirmation-20261208/report.md).
+
 ## Limitations and licensing
 
 Candidate recall bounds reranking accuracy. Short context and sentence-oriented pretraining limit broader discourse handling. Web text can contain noise, biases, and personal information; cleaning is incomplete. Device measurements describe specific recorded sessions, not universal latency, memory, power, or long-term stability guarantees.

@@ -4,13 +4,13 @@
 
 **目录布局**：每条语言线的文档、脚本和配置各放在自己的目录下：中文是 `docs/zh/`、`scripts/zh/`、`configs/zh/`，日文是 `docs/ja/`、`scripts/ja/`、`configs/ja/`，三语研发线文档放在 `docs/multi/`（中文镜像在 `docs/zh-CN/multi/`）。共用工具（审核流水线、GPU 队列、Mac 环境配置）放在 `scripts/common/`；`src/` 下的 `vimeml` 包两条线共用。每条线内部的文档再分为 `training/`（计划与训练记录）、`benchmarks/`、`reports/<批次>/`、`mac/`（Mac 任务说明）和 `reference/`。已被取代的脚本、配置和文档在 2026-11-24 删除，指向它们的链接改为提交 `5263e659` 的固定链接。
 
-**当前状态（2026-12-06）**
+**当前状态（2026-12-08）**
 
 - **中文**：`vimeml-zh-v2-20m`（`colloq-c40`）已发布在 [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2)：test 精确 Top-1 公开拼音 51.4%、口语拼音 42.3%，线上 v1 路径为 31.0%。Vime 默认用它做重排和联想，整句生成放在开发开关后面；vimeml-tiny-zh-v1 仍在 Hugging Face 上发布，但 Vime 不再用它回退。
   - `vimeml-zh-v2-200m`（桌面）2026-11-23 test 确认通过：公开拼音 54.7%，Standard 重排 95.2%；同日发布到 v2 仓库的 `200m/`。
   - `vimeml-zh-v2-800m`（桌面）：第二版架构（arch2）在开发集上取代第一版（重打分 Top-1 65.9% 对 65.3%，Standard 持平，联想 Top-3 0.360 对 0.339）。2026-11-24 test 确认通过：63.3%，200M 为 54.7%（p 5e-5），全拼 88.7%，Standard 重排 95.3%（[报告](zh/reports/zh-v2-800m-confirmation-20261124/report.md)）；同日发布到 v2 仓库的 `800m/`。
 - **日文**：`vimeml-ja-v6-20m`（`colloq-c40`）已发布在 [Voltline/vimeml-ja-v6](https://huggingface.co/Voltline/vimeml-ja-v6)，在 Vime 中替换 V4.2，没有回退模型；`vimeml-ja-v6-200m` 是桌面模型。上一部署版本是 V4.2 第 20 轮 / INT8 block32，它替换了 V2.1 extend5 step40000，V1 保留作基线。V4.4 测出 seed 噪声带；V4.5 蒸馏已撤下。日文线按[假名 → 文字生成路线](ja/training/training-ja-gen-plan.md)恢复：一个 20M 模型同时生成、重排和预测，Vime 把它的候选与 AzooKey 的合并。总体取舍见[V2系列总结](ja/reports/v2-summary.md)。
-- **三语研发线（`vimeml-multi-v1`，未部署）**：四组 `Arch2Decoder` 实验臂已完成离线训练与统一 `development` / `validation` 评测（`multi-1b-32k`、`multi-200m-32k`、`multi-200m-32k-kd`、`multi-1b-48k`；未读取任何 `test`/`blind`，本地与桌面延迟测试暂缓）：详见[三语方案](multi/training/training-multi-v1-plan.md)与[评测报告](multi/reports/multi-v1-eval-20261206/report.md)。
+- **三语线（`vimeml-multi-v1`）**：`vimeml-multi-v1-1b`（`multi-1b-32k`，`10 / 10` 检查通过）与 `vimeml-multi-v1-200m`（`multi-200m-32k-kd`，`11 / 12` 检查通过，含记录在案的中文口语偏差）已完成一次性 `test` / `blind` 确认（[确认报告](multi/reports/multi-v1-confirmation-20261208/report.md)）并发布桌面 FP32 模型套件 [Voltline/vimeml-multi-v1](https://huggingface.co/Voltline/vimeml-multi-v1)；`multi-1b-48k` 仅保留作研发对照。详见[三语方案](multi/training/training-multi-v1-plan.md)、[开发集评测报告](multi/reports/multi-v1-eval-20261206/report.md)与[发布范围](multi/release-multi-v1-plan.md)。
 
 ## 中文线
 
@@ -125,14 +125,15 @@ Mac 任务说明（交给 macOS 会话的任务书，上面每份报告对应其
 | [seed 集成复核结果](ja/benchmarks/ensemble-replication-v2-results-20261105.md) | v2 blind 第二次使用：四 seed 集成 619 对 V4.2 598（+21，作者簇 p = 0.0012），复现；同音词 +7，不显著 |
 | [候选导出 v2](ja/benchmarks/candidates-v2-handoff.md) | n-best 20/50、确定性与左文依赖对照的 Mac 交接 |
 
-## 三语线（multi，研发阶段）
+## 三语线（multi）
 
 | 文档 | 内容 |
 | --- | --- |
-| [vimeml-multi-v1 架构、语料与训练方案](multi/training/training-multi-v1-plan.md) | 中/日/英 `Arch2Decoder` 1B（`32K`/`48K`）与 200M（`32K` CE 及 `1B -> 200M` 蒸馏）研发方案：等原文 1 遍混排（`v32768` 163.35B、`v49152` 154.26B）、双 Unigram 分词器、`ja-gen-export-v2`、`en-export-v1`、`en-colloq-v1`、冻结 `ime-en-v1` 与自然混写策略 |
-| [vimeml-multi-v1 训练与统一开发集评测报告](multi/reports/multi-v1-eval-20261206/report.md) | 2026-12-06，仅用开发/验证集（未开 test/blind，暂缓桌面延迟研究）：4/4 完成；32K 下 `200M -> 1B` 规模增益明确（`zh_pinyin` 58.22→63.73%、`ja_kana` 89.83→91.00%、英文 KSR 62.27→67.15%）；`200M KD` 追回 10.3%–28.6% 损失差距并推高 `zh_pinyin` +1.97 pt（日/英轻微回落）；`48K` 压缩降 4.7%–6.6%、日文独立生成 +3.84/+4.67 pt，`zh_pinyin` −0.96 pt |
-| [vimeml-multi-v1 桌面端发布范围](multi/release-multi-v1-plan.md) | 2026-12-08 登记：选定 32K 双规模桌面套件 `vimeml-multi-v1-1b`（`1b/`）与 `vimeml-multi-v1-200m`（`200m/`，`multi-200m-32k-kd` 主选、CE 回退）；`48K` 仅作研发对照；定义桌面 FP32 零漂移包、确认门禁与 Hugging Face 目录规范 |
+| [vimeml-multi-v1 架构、语料与训练方案](multi/training/training-multi-v1-plan.md) | 中/日/英 `Arch2Decoder` 1B（`32K`/`48K`）与 200M（`32K` CE 及 `1B -> 200M` 蒸馏）方案：等原文 1 遍混排（`v32768` 163.35B、`v49152` 154.26B）、双 Unigram 分词器、`ja-gen-export-v2`、`en-export-v1`、`en-colloq-v1`、冻结 `ime-en-v1` 与自然混写策略 |
+| [vimeml-multi-v1 训练与统一开发集评测报告](multi/reports/multi-v1-eval-20261206/report.md) | 2026-12-06，仅用开发/验证集（未开 test/blind）：4/4 完成；32K 下 `200M -> 1B` 规模增益明确（`zh_pinyin` 58.22→63.73%、`ja_kana` 89.83→91.00%、英文 KSR 62.27→67.15%）；`200M KD` 追回 10.3%–28.6% 损失差距并推高 `zh_pinyin` +1.97 pt（日/英轻微回落）；`48K` 压缩降 4.7%–6.6%、日文独立生成 +3.84/+4.67 pt，`zh_pinyin` −0.96 pt |
+| [vimeml-multi-v1 桌面端发布范围](multi/release-multi-v1-plan.md) | 2026-12-08 登记：选定 32K 双规模桌面套件 `vimeml-multi-v1-1b`（`1b/`）与 `vimeml-multi-v1-200m`（`200m/`，`multi-200m-32k-kd`）；`48K` 仅作研发对照；定义桌面 FP32 零漂移包、确认门禁与 Hugging Face 目录规范 |
 | [vimeml-multi-v1 test / blind 确认计划](multi/benchmarks/confirmation-multi-v1-plan.md) | 2026-12-08 在打开 test/blind 前预注册：覆盖中文公开 r2/口语 r2/Standard blind、日文 kana/口语 test 与英文 `ime-en-v1` test 六项基准；先跑三语开发集预检，再按主假设、外部守门与蒸馏一致性守门一次性判定 |
+| [vimeml-multi-v1 test / blind 确认报告](multi/reports/multi-v1-confirmation-20261208/report.md) | 2026-12-08（`run-01`，0 回退）：`1b` `10/10` 全过（`zh_public_r2` 61.39%、`zh_colloq_r2` 44.95%、Standard `full` 94.81%、JA `kana`/`colloq` 89.17%/91.83%、EN KSR 67.05%）；`200m-kd` `11/12` 通过及 `5/5` KD 一致性通过，中文口语 40.51% 低于 `zh-v2-20m`（−1.85 pt，p=0.0140）按记录偏差随 `1b/` 协同发布；FP32 包 logits 对齐 `max_abs_diff=0.0` |
 
 ## 通用
 

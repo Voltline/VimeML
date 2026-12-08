@@ -1,6 +1,6 @@
 # VimeML模型卡
 
-主要模型卡为[MODEL_CARD.md](../../MODEL_CARD.md)。本页先概述中文模型，后面是日文模型。
+主要模型卡为[MODEL_CARD.md](../../MODEL_CARD.md)。本页先概述中文模型，随后是日文模型与三语模型。
 
 ## 中文模型
 
@@ -62,3 +62,17 @@ V2.1 Core ML包14.33 MB，INT8 block32存储、FP32计算、CPU_ONLY、iOS18以�
 部署的V4.2采用相同INT8配方：包体17.16 MB，输出float32[1,T,8192]；未压缩转换通过（最大误差5.2e-5），INT8严格对齐失败（T=128最大0.477、平均0.0495），各集合Top-1最多变化1条。iPhone 16 Pro Max XCTest宿主中，V4.2 INT8每次predict慢0.16–0.35 ms，重排p95更低（120.9对136.8 ms），峰值footprint低5.6 MB；键盘扩展内存与打字延迟未测量。
 
 短时真机测量不能认证长期内存、功耗或普遍延迟。代码与发布权重采用GPL-3.0-or-later，并依GPLv3第7条附加允许经App Store等应用商店分发的额外许可（见[LICENSE-EXCEPTION](../../LICENSE-EXCEPTION)）；2026-10-22之前的发布采用GPL-2.0-only。源语料和第三方组件保留独立许可。公开发布仅包含聚合报告，不含受限原始基准文本或训练优化器。
+
+## 三语模型
+
+| 模型 | 参数量 | 用途 | 发布 |
+| --- | ---: | --- | --- |
+| vimeml-multi-v1-1b | 1,041,855,232 | 桌面端（FP32 PyTorch）：中文拼音生成/重排/联想、日文假名生成/重排、英文下一词/前缀补全 | [Voltline/vimeml-multi-v1](https://huggingface.co/Voltline/vimeml-multi-v1) `1b/` |
+| vimeml-multi-v1-200m | 202,670,976 | 桌面端（FP32 PyTorch，1B 蒸馏）：轻量三语伴随版本（含记录在案的中文口语偏差） | [Voltline/vimeml-multi-v1](https://huggingface.co/Voltline/vimeml-multi-v1) `200m/` |
+
+两套发布权重均采用 `Arch2Decoder` 结构（`context_length = 512`、`pack_length = 2048` 窗口隔离因果掩码、Pre-RMSNorm、SwiGLU、RoPE `θ = 10000`、4:1 GQA `head_dim = 64`、逐头 QK-norm、共享词表嵌入与 32,768 词 SentencePiece Unigram 词表）：`1b` 为 `d_model = 2048`、22 层、`d_ff = 5504`；`200m` 为 `d_model = 896`、16 层、`d_ff = 2432`。二者均在清理后的 FineWeb `sample/100BT`、FineWeb-2 `cmn_Hani` 与 `jpn_Jpan`、LCCC-base 及中/日联合读音样本上训练一遍（`163.35B` packed tokens，不包含豆瓣、MMChat 与贴吧对话集）；`200m` 在 CE 终点后再做 `40,000` 步来自 `1b` 的在线 logit 蒸馏（`20.52B` packed tokens）。
+
+按预注册计划、每个 `test` / `blind` 只打开一次的结果（全项 `search_fallbacks = 0`）：
+
+- `vimeml-multi-v1-1b`（`10 / 10` 全通过）：中文公开 `r2` 重排 Top-1 `61.39%`（高于 `zh-v2-20m` `+7.03` pt，`p = 5.00e-5`；仅生成 `51.54%`）、中文口语 `r2` `44.95%`（`+2.59` pt，`p = 0.00135`）、Standard `blind` 全拼 `94.81%`（`zh-v1` `93.77%`）、日文 `kana` 宽松 `89.17%`（高于 `V4.2` `85.00%`，`p = 0.000550`；`ja-v6-20m` `88.00%`）、日文口语宽松 `91.83%`（高于 `ja-v6-20m` `89.50%`，`p = 0.00258`；高于 `ja-v6-200m` `90.00%`，`p = 0.0192`），英文 `ime-en-v1` KSR `67.05%`（Next-Word T1 `23.75%`、Prefix `p2` `66.00%`）。
+- `vimeml-multi-v1-200m`（`multi-200m-32k-kd`，通过 `11 / 12` 项检查）：`5 / 5` 蒸馏一致性守门全过（英文 KSR `64.72%` 显著高于 `200m-ce` `63.50%`，`+1.22` pt，`p = 0.0437`）、中文公开 `r2` `57.38%`（`+3.02` pt，`p = 0.00555`）、Standard `blind` `94.60%`、日文 `kana` 宽松 `89.67%`（`+28` 对 `V4.2`，`p = 0.000250`；`+10` 对 `ja-v6-20m`，`p = 0.0463`）、日文口语 `90.33%`；仅在中文口语拼音上低于中文专精后训练的 `vimeml-zh-v2-20m`（`40.51%` 对 `42.36%`，`-1.85` pt，`p = 0.0140`），作为记录在案的跨系列偏离随 `1b/` 一并发布。`multi-1b-48k` 仅保留作研发对照。详见[发布范围](multi/release-multi-v1-plan.md)与[确认报告](multi/reports/multi-v1-confirmation-20261208/report.md)。

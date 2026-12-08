@@ -5,7 +5,7 @@
 本文档记录 **`vimeml-multi-v1`**（中文 / 日文 / 英文三语模型）的模型结构、语料构建、双词表分词器、8 库混排配比以及预训练/蒸馏配方。
 
 > [!NOTE]
-> **研发状态说明（2026-12-06）：** 本文记录的四个模型均为**研发阶段候选模型**。所有离线评估仅使用了 `validation` 与 `development` 集，`test` 与 `blind` 集均未开启、未读取；本地与桌面端延迟测试及端侧打包暂缓开展。现网发布模型仍为 `vimeml-zh-v2-*` 与 `vimeml-ja-v6-*`。
+> **发布与研发状态说明（2026-12-08）：** 本文记录的四组实验臂已于 2026-12-06 完成离线 `development` / `validation` 评估；随后 `multi-1b-32k`（`vimeml-multi-v1-1b`）与 `multi-200m-32k-kd`（`vimeml-multi-v1-200m`，附记录在案的跨系列中文口语偏差）已完成一次性 `test` / `blind` 确认（[确认报告](../reports/multi-v1-confirmation-20261208/report.md)）并发布桌面 FP32 套件 `Voltline/vimeml-multi-v1`；`multi-200m-32k` 与 `multi-1b-48k` 仅保留作研发对照。
 
 ---
 

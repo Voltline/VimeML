@@ -51,4 +51,4 @@ RELEASE.json
 SHA256SUMS.txt
 ```
 
-- **确认记录与发布修订号**：将在执行完第 2 阶段与第 3 阶段后补记对应 `test` / `blind` 确认报告链接、源码提交哈希与 Hugging Face 仓库修订号。
+- **确认记录与发布修订号**：已完成第 2 阶段一次性 `test` / `blind` 确认（`run-01`，见[确认报告](reports/multi-v1-confirmation-20261208/report.md)，`summary_sha256` `39756f1d7f8bc2497432434efccb89486ce5918648a19bece916cde9ac8bb41b`）：`vimeml-multi-v1-1b`（`multi-1b-32k`）十项检验全部通过；`vimeml-multi-v1-200m`（`multi-200m-32k-kd`）通过 `11 / 12` 项检查（包括 `5 / 5` 蒸馏一致性守门与英文 KSR `+1.22` pt 显著增益），因未纳入豆瓣/MMChat/贴吧中文口语后训练而在中文口语 `r2` 上低于专精中文 `vimeml-zh-v2-20m`（`40.51%` 对 `42.36%`，`-1.85` pt，`p = 0.0140`），已按批准的跨系列偏离随 `1b/` 一并发布至 `Voltline/vimeml-multi-v1`；Hugging Face 修订号与源码提交哈希将在第 3 阶段上传完成后补记于此。

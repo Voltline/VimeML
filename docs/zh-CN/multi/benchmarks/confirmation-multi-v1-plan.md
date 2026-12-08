@@ -91,3 +91,10 @@
 ## 5. 单次运行约束
 
 运行记录写入 `outputs/benchmarks/multi-v1-confirmation/consumption.json`。若写入 `summary.json` 前因技术故障中断，必须停下分析后再决定；一旦 `consumption.json` 标记 `status = "finished"`，脚本将永久拒绝重复执行本确认计划。
+
+---
+
+## 6. 执行结果记录（`run-01`，2026-12-08）
+
+- **消耗台账状态**：`finished`（`opened_head = cbb977d1fbbf76546f8354254b688bfa061f5dbf`；全量推理完成后仅经 `443250f05257b541ec586603e28d375eb4ed9277` 修复分片合并合账逻辑，未重跑任何推理；`summary_sha256 = 39756f1d7f8bc2497432434efccb89486ce5918648a19bece916cde9ac8bb41b`）。
+- **判定与偏差**：`passed_1b = true`（`ships_1b = "multi-1b-32k"`，`10 / 10` 通过）；`200m-kd` 通过 `11 / 12` 项检查及全部 `5 / 5` 蒸馏一致性守门，仅跨系列中文口语 `zh_colloq_not_below_zh_v2_20m` 未过（`40.51%` 对 `42.36%`，`-1.85` pt，`p = 0.0140`，`passed_200m = false`），经批准作为记录偏差随 `1b/` 一并发布于 `Voltline/vimeml-multi-v1`。完整数据见[确认报告](../reports/multi-v1-confirmation-20261208/report.md)。
