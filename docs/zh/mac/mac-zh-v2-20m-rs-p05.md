@@ -52,7 +52,7 @@ Shape, tokenizer, prompt format and decoding contract are exactly `colloq-c40`'s
 
 Same shape; the differences go both ways and are measurement noise.
 
-**iOS resource**: `outputs/deployment/zh-v2-20m-rs-p05-kvbatch-v4/ios-fp32kv/`, resource name `TinyChineseV2KVBatchV4FP32KVINT8.mlmodelc` as before. It goes to Vime only after test confirmation passes and c40 is to be replaced.
+**iOS resource**: `outputs/deployment/zh-v2-20m-rs-p05-kvbatch-v4/ios-fp32kv/`, resource name `TinyChineseV2KVBatchV4FP32KVINT8.mlmodelc` as before. Vime has tested it on a branch (below); it is not merged or shipped before test confirmation passes.
 
 ## Next
 

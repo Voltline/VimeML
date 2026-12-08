@@ -50,7 +50,7 @@
 
 结构相同，差异在两个方向上都有，属于测量噪声。
 
-**iOS 资源**：`outputs/deployment/zh-v2-20m-rs-p05-kvbatch-v4/ios-fp32kv/`，资源名沿用 `TinyChineseV2KVBatchV4FP32KVINT8.mlmodelc`。在 test 确认通过、决定替换 c40 之前，不交给 Vime。
+**iOS 资源**：`outputs/deployment/zh-v2-20m-rs-p05-kvbatch-v4/ios-fp32kv/`，资源名沿用 `TinyChineseV2KVBatchV4FP32KVINT8.mlmodelc`。Vime 已在分支上接入测试（见下文），test 确认通过前不合入、不发布。
 
 ## 下一步
 
