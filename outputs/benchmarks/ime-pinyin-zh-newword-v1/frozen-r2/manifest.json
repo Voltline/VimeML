@@ -1,0 +1,78 @@
+{
+ "version": "ime-pinyin-zh-newword-v1-r2",
+ "seed": 20261206,
+ "split": "test",
+ "sources": {
+  "colloq": {
+   "frozen": "outputs/benchmarks/ime-pinyin-zh-colloq-v1/frozen-r2",
+   "manifest_sha256": "6018542bc5862d4df8be9e98f1790b70828e5611368900b9098b86d6dac97630"
+  },
+  "public": {
+   "frozen": "outputs/benchmarks/ime-pinyin-zh-v1/frozen-r2",
+   "manifest_sha256": "1561cfbcbd2f858e886a3e67a400a84d78a3ef4e4412cdf27b2ce727ff17750e"
+  }
+ },
+ "lexicon_sha256": "8acb939959b045d0bc841a25ed67f2fbb566a0cd5c91780f65f8222abc5a32e1",
+ "readings_sha256": "3a1654cd5ce20ecacd88046186c34ad87e748a494f7078f23c1ad15492eb0c8a",
+ "jieba": "0.42.1",
+ "eval_tiers": [
+  "rare"
+ ],
+ "build": {
+  "no_partner": 1,
+  "no_slot": 1204,
+  "replaced_LOC": 43,
+  "replaced_ORG": 1,
+  "replaced_PER": 78,
+  "replaced_TERM": 35,
+  "with_partner": 156
+ },
+ "overlap": {
+  "min_len": 8,
+  "corpus_docs": 161684216,
+  "screened": {
+   "test/message": 237,
+   "test/run": 237
+  },
+  "dropped_clusters": 0
+ },
+ "counts": {
+  "a/class-LOC": 43,
+  "a/class-ORG": 1,
+  "a/class-PER": 78,
+  "a/class-TERM": 35,
+  "a/colloq": 115,
+  "a/inputs": 940,
+  "a/public": 42,
+  "a/repeated-slot": 0,
+  "a/sentences": 157,
+  "a/tier-eval": 78,
+  "a/tier-rare": 79,
+  "b/class-LOC": 43,
+  "b/class-PER": 78,
+  "b/class-TERM": 35,
+  "b/colloq": 115,
+  "b/inputs": 934,
+  "b/public": 41,
+  "b/repeated-slot": 0,
+  "b/sentences": 156,
+  "b/tier-eval": 78,
+  "b/tier-rare": 78,
+  "o/class-LOC": 43,
+  "o/class-ORG": 1,
+  "o/class-PER": 78,
+  "o/class-TERM": 35,
+  "o/colloq": 115,
+  "o/inputs": 934,
+  "o/public": 42,
+  "o/repeated-slot": 0,
+  "o/sentences": 157,
+  "o/tier-original": 157
+ },
+ "labels": "pinyin-set sentences with one slot word replaced by a held-out lexicon word (readings: the record's syllables outside the slot, the lexicon's inside); keys as ime-pinyin-zh-v1",
+ "sha256": {
+  "test.jsonl": "2201534cdb94ecbaf49dbf254466d9f782b0361a4aa500748542b1f22efd5b52",
+  "test-contexts.jsonl": "238616ed66b7151fe237b4dddf3bd20dda6fe11d62d74a19d2c2cfd0113ac3c8"
+ },
+ "python": "3.12.15"
+}

@@ -1,0 +1,106 @@
+{
+ "version": "ime-pinyin-zh-v1-r2",
+ "seed": 20261208,
+ "sources": [
+  "crosswoz",
+  "risawoz",
+  "kdconv",
+  "cped"
+ ],
+ "build": {
+  "crosswoz": {
+   "leak_scan_hit": 674,
+   "used_by_predict": 1200,
+   "used_by_r1": 300,
+   "dialogues": 6012,
+   "candidates": 5012,
+   "used_by_standard": 1000,
+   "clean_candidates": 2838,
+   "relax1": 62,
+   "relax0": 238,
+   "no_clause": 8,
+   "reading_disagreement": 19,
+   "items": 300
+  },
+  "risawoz": {
+   "leak_scan_hit": 650,
+   "used_by_predict": 1200,
+   "used_by_r1": 300,
+   "dialogues": 11200,
+   "candidates": 10200,
+   "used_by_standard": 1000,
+   "clean_candidates": 8050,
+   "relax1": 91,
+   "relax0": 209,
+   "reading_disagreement": 25,
+   "no_clause": 4,
+   "items": 300
+  },
+  "kdconv": {
+   "leak_scan_hit": 1563,
+   "used_by_predict": 1200,
+   "used_by_r1": 300,
+   "dialogues": 4500,
+   "candidates": 3500,
+   "used_by_standard": 1000,
+   "clean_candidates": 437,
+   "reading_disagreement": 53,
+   "relax1": 70,
+   "relax0": 230,
+   "no_clause": 11,
+   "items": 300
+  },
+  "cped": {
+   "used_by_predict": 1200,
+   "used_by_r1": 300,
+   "leak_scan_hit": 106,
+   "dialogues": 11835,
+   "candidates": 11835,
+   "clean_candidates": 10229,
+   "relax0": 235,
+   "relax1": 65,
+   "reading_disagreement": 28,
+   "no_clause": 11,
+   "items": 300
+  }
+ },
+ "overlap": {
+  "min_len": 8,
+  "corpus_docs": 161684216,
+  "screened": {
+   "development/message": 382,
+   "development/run": 382,
+   "test/message": 369,
+   "test/run": 369
+  },
+  "dropped": 77,
+  "dropped_by_source": {
+   "cped": 17,
+   "crosswoz": 15,
+   "kdconv": 28,
+   "risawoz": 17
+  }
+ },
+ "counts": {
+  "development/full": 559,
+  "development/initials": 559,
+  "development/length-13-20": 108,
+  "development/length-5-7": 218,
+  "development/length-8-12": 233,
+  "development/mixed": 2228,
+  "development/sentences": 559,
+  "test/full": 564,
+  "test/initials": 564,
+  "test/length-13-20": 127,
+  "test/length-5-7": 231,
+  "test/length-8-12": 206,
+  "test/mixed": 2244,
+  "test/sentences": 564
+ },
+ "labels": "source text; readings automatic (pypinyin, pypinyin over jieba, g2pM agree); abbreviations synthetic (all initials, then word level p=0.5)",
+ "sha256": {
+  "development.jsonl": "d8293eb3e62d6132e56d28b561997a769690bfb57337dba3e4ab689073e1359c",
+  "test.jsonl": "2feb22c1a94750ad266fa8940ff0e7c74de4becfd6e22edee968df6a5f4d033d"
+ },
+ "python": "3.12.15"
+}

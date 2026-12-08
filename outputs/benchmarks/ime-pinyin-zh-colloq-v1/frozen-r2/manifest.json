@@ -1,0 +1,104 @@
+{
+ "version": "ime-pinyin-zh-colloq-v1-r2",
+ "seed": 20261208,
+ "per_source": {
+  "lccc": 600,
+  "r1": 600,
+  "douban": 400,
+  "mmchat": 400
+ },
+ "p_chat": 0.7,
+ "build": {
+  "lccc": {
+   "groups": 9399,
+   "used_by_r1": 600,
+   "phase0_relax0": 272,
+   "skipped_no_final": 797,
+   "phase0_relax1": 328,
+   "reading_disagreement": 53,
+   "no_clause": 15,
+   "items": 600
+  },
+  "r1": {
+   "groups": 14400,
+   "used_by_r1": 600,
+   "phase0_relax0": 283,
+   "phase0_relax1": 317,
+   "skipped_no_final": 681,
+   "reading_disagreement": 84,
+   "no_clause": 36,
+   "items": 600
+  },
+  "douban": {
+   "groups": 9986,
+   "used_by_r1": 300,
+   "skipped_no_final": 385,
+   "phase0_relax0": 217,
+   "phase0_relax1": 183,
+   "reading_disagreement": 42,
+   "no_clause": 11,
+   "items": 400
+  },
+  "mmchat": {
+   "groups": 8973,
+   "used_by_r1": 300,
+   "skipped_no_final": 570,
+   "phase0_relax0": 167,
+   "phase0_relax1": 233,
+   "reading_disagreement": 24,
+   "no_clause": 21,
+   "items": 400
+  }
+ },
+ "overlap": {
+  "min_len": 8,
+  "corpus_docs": 161684216,
+  "screened": {
+   "development/message": 722,
+   "development/run": 493,
+   "test/message": 717,
+   "test/run": 523
+  },
+  "dropped": 415,
+  "dropped_by_source": {
+   "douban": 8,
+   "lccc": 104,
+   "mmchat": 82,
+   "r1": 221
+  }
+ },
+ "counts": {
+  "development/final-particle": 460,
+  "development/initials": 788,
+  "development/length-13-20": 145,
+  "development/length-4-7": 430,
+  "development/length-8-12": 213,
+  "development/mixed": 3062,
+  "development/sentences": 788,
+  "development/source-douban": 195,
+  "development/source-lccc": 248,
+  "development/source-mmchat": 161,
+  "development/source-r1": 184,
+  "development/with-infield": 156,
+  "test/final-particle": 462,
+  "test/initials": 797,
+  "test/length-13-20": 123,
+  "test/length-4-7": 413,
+  "test/length-8-12": 261,
+  "test/mixed": 3116,
+  "test/sentences": 797,
+  "test/source-douban": 197,
+  "test/source-lccc": 248,
+  "test/source-mmchat": 157,
+  "test/source-r1": 195,
+  "test/with-infield": 138
+ },
+ "labels": "source text; readings automatic (pypinyin, pypinyin over jieba, g2pM agree); abbreviations synthetic (all initials, then word level p=0.5); context infield only",
+ "sha256": {
+  "development.jsonl": "fd801b5cf4023d9403401a1b749959a047f274fcb96fc80a6fc6191f156cda80",
+  "development-contexts.jsonl": "945ab94386fcf1f79055c15c0f4a64e80ecbc16e87afceab0b619110977e0638",
+  "test.jsonl": "95d111fca35435b80b627c3620c549a2d7195e959f1a9eb37d82f6e3c8bb7f93",
+  "test-contexts.jsonl": "db72f0514bf9d9c3f03486971a1977d54d10f112b55cc27ab110799fdaf8414c"
+ },
+ "python": "3.12.15"
+}

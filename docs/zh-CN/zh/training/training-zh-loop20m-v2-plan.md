@@ -175,6 +175,16 @@ r(y) = \log P_{\theta}(y \mid c, k) + \lambda \log P_{\theta}(y \mid c), \quad \
 - 与全部训练语料做重叠筛查后冻结，development 与 test 各一半。r2 的 development 只用于描述，选型仍用 r1 development。
 - 冻结后新增的任何训练来源（包括 Stage 3 难例池）都要先与 r2 test 做重叠筛查，命中的训练文档删掉，test 不动。
 
+**Phase 0d 冻结记录（2026-12-08）**：
+
+| 测试集 | 草稿数 | 全量训练语料查重删除 | 冻结 `development`（句 / 输入） | 冻结 `test`（句 / 输入） | manifest SHA256 |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `ime-pinyin-zh-colloq-v1-r2`（[manifest](../../../../outputs/benchmarks/ime-pinyin-zh-colloq-v1/frozen-r2/manifest.json)） | 2,000（`lccc` 600、`r1` 600、`douban` 400、`mmchat` 400） | 415（`r1` 221、`lccc` 104、`mmchat` 82、`douban` 8） | 788 / 4,638 | 797 / 4,710 | `6018542b…` |
+| `ime-pinyin-zh-v1-r2`（[manifest](../../../../outputs/benchmarks/ime-pinyin-zh-v1/frozen-r2/manifest.json)） | 1,200（四来源各 300，无短缺） | 77（`kdconv` 28、`cped` 17、`risawoz` 17、`crosswoz` 15） | 559 / 3,346 | 564 / 3,372 | `1561cfbc…` |
+| `ime-pinyin-zh-newword-v1` test 版（[manifest](../../../../outputs/benchmarks/ime-pinyin-zh-newword-v1/frozen-r2/manifest.json)） | `a` 157 / `b` 156 / `o` 157（1 条 `ORG` 无伙伴句；出自上述两个 r2 `test`） | 0 簇 | — | `a` 157 / 940、`b` 156 / 934、`o` 157 / 934 | `6084a42f…` |
+
+- 偏离：`ime-pinyin-zh-v1-r2` 四个对话来源均够 300 条（0 短缺）；两轮口语筛选结果位于同一目录时，[prepare_pinyin_colloq_zh.py](../../../../scripts/zh/benchmarks/prepare_pinyin_colloq_zh.py) 优先读取 `*-heldout-screen-*.jsonl` 再回退到 `*-screen-*.jsonl`，以避免后续训练集短句 `sha1[:16]` 碰撞未审 heldout 对话并保持 r1 逐字节可复现；全量查重覆盖 176 个训练文件（161,684,216 篇）。
+
 ---
 
 ## 5. 分阶段推进路线图（Phased Roadmap）

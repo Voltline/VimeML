@@ -175,6 +175,16 @@ Rules for the new sets:
 - Overlap-screened against all training corpora and then frozen, half development and half test. The r2 development split is descriptive only; selection still uses r1 development.
 - Any training source added after the freeze (Stage 3 hard-negative pools included) is overlap-screened against the r2 test first; flagged training documents are removed and the test is left unchanged.
 
+**Phase 0d freeze record (2026-12-08):**
+
+| Test set | Draft items | Dropped by full training-corpus overlap screen | Frozen `development` (sent / inputs) | Frozen `test` (sent / inputs) | manifest SHA256 |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `ime-pinyin-zh-colloq-v1-r2` ([manifest](../../../outputs/benchmarks/ime-pinyin-zh-colloq-v1/frozen-r2/manifest.json)) | 2,000 (`lccc` 600, `r1` 600, `douban` 400, `mmchat` 400) | 415 (`r1` 221, `lccc` 104, `mmchat` 82, `douban` 8) | 788 / 4,638 | 797 / 4,710 | `6018542b…` |
+| `ime-pinyin-zh-v1-r2` ([manifest](../../../outputs/benchmarks/ime-pinyin-zh-v1/frozen-r2/manifest.json)) | 1,200 (300 per source, no shortfall) | 77 (`kdconv` 28, `cped` 17, `risawoz` 17, `crosswoz` 15) | 559 / 3,346 | 564 / 3,372 | `1561cfbc…` |
+| `ime-pinyin-zh-newword-v1` test version ([manifest](../../../outputs/benchmarks/ime-pinyin-zh-newword-v1/frozen-r2/manifest.json)) | `a` 157 / `b` 156 / `o` 157 (1 `ORG` had no partner; from the two r2 `test` splits) | 0 clusters | — | `a` 157 / 940, `b` 156 / 934, `o` 157 / 934 | `6084a42f…` |
+
+- Deviations: all four dialogue sources in `ime-pinyin-zh-v1-r2` met the full 300-dialogue quota (zero shortfall); when both heldout and train screen files share the screen directory, [prepare_pinyin_colloq_zh.py](../../../scripts/zh/benchmarks/prepare_pinyin_colloq_zh.py) prefers `*-heldout-screen-*.jsonl` before falling back to `*-screen-*.jsonl` so short-utterance `sha1[:16]` collisions from later train screens cannot admit unscreened heldout turns and r1 remains byte-for-byte reproducible; full overlap screening covered 176 training corpus files (161,684,216 documents).
+
 ---
 
 ## 5. Phased roadmap

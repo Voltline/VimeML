@@ -52,6 +52,18 @@ FINAL = set("吧呢啊嘛呀啦哦呗咯嘞噢哇喔呐咩")
 P_CHAT = 0.7
 TIEBA_PER_POST = 8
 PER_SOURCE = {"lccc": 600, "r1": 600, "douban": 300, "mmchat": 300, "tieba": 200}
+RELEASES = {
+    "r1": {"version": VERSION, "seed": SEED, "per_source": PER_SOURCE, "exclude": ()},
+    "r2": {
+        "version": "ime-pinyin-zh-colloq-v1-r2",
+        "seed": 20261208,
+        "per_source": {"lccc": 600, "r1": 600, "douban": 400, "mmchat": 400},
+        "exclude": (
+            "outputs/benchmarks/ime-pinyin-zh-colloq-v1/draft-r1",
+            "outputs/benchmarks/ime-pinyin-zh-colloq-v1/frozen-r1",
+        ),
+    },
+}
 LCCC = ROOT / "outputs/zh-corpus/lccc-v2/test.jsonl"
 SELECT = ROOT / "outputs/zh-colloq/select-r1"
 CHAT_EXT = ROOT / "outputs/zh-corpus/chat-ext-v2"
@@ -59,13 +71,41 @@ SCREEN = ROOT / "outputs/zh-colloq/screen"
 POOLS = ROOT / "artifacts/training-data/zh13-pools/pools.json"
 
 
+def load_excluded_groups(dirs):
+    used = set()
+    for raw_dir in dirs:
+        d = Path(raw_dir)
+        if not d.is_absolute():
+            d = ROOT / d
+        rec_file = d / "records.jsonl"
+        if rec_file.exists():
+            with open(rec_file, encoding="utf-8") as stream:
+                for line in stream:
+                    if line.strip():
+                        r = json.loads(line)
+                        used.add((r["source"], str(r["group"])))
+        elif d.name.startswith("draft"):
+            raise SystemExit(f"missing draft exclusions: {rec_file}")
+        else:
+            for split in ("development", "test"):
+                sp_file = d / f"{split}.jsonl"
+                if sp_file.exists():
+                    with open(sp_file, encoding="utf-8") as stream:
+                        for line in stream:
+                            if line.strip():
+                                r = json.loads(line)
+                                used.add((r["source"], str(r["group"])))
+    return used
+
+
 def text_id(t):
     return hashlib.sha1(t.encode()).hexdigest()[:16]
 
 
 def screened_ok(source):
+    paths = sorted(SCREEN.glob(f"{source}-heldout-screen-*.jsonl")) or sorted(SCREEN.glob(f"{source}*-screen-*.jsonl"))
     ok = set()
-    for path in sorted(SCREEN.glob(f"{source}*-screen-*.jsonl")):
+    for path in paths:
         for line in open(path, encoding="utf-8"):
             r = json.loads(line)
             if r["ok"]:
@@ -98,20 +138,31 @@ def units(source):
 
 
 def build(args):
+    cfg = RELEASES[args.release]
+    seed = cfg["seed"]
+    per_source = cfg["per_source"]
+    exclude_dirs = tuple(args.exclude) if args.exclude else cfg["exclude"]
+    used_r1 = load_excluded_groups(exclude_dirs) if exclude_dirs else set()
     predict, standard = P.load("prepare_predict_ime_zh"), P.load("prepare_standard_ime_zh")
     out = Path(args.out)
     out.mkdir(parents=True)
     reader = standard.Reader()
     seen_text, records, stats = set(), [], collections.defaultdict(collections.Counter)
-    for source, want_n in PER_SOURCE.items():
-        rng = random.Random(f"{SEED}/{source}")
+    for source, want_n in per_source.items():
+        rng = random.Random(f"{seed}/{source}")
         groups = collections.defaultdict(list)
+        excluded = set()
         for key, group, text in units(source):
+            if (source, str(group)) in used_r1:
+                excluded.add(str(group))
+                continue
             groups[group].append((key, predict.norm(text)))
         order = sorted(groups)
         rng.shuffle(order)
         cap = TIEBA_PER_POST if source == "tieba" else 1
         stats[source]["groups"] = len(order)
+        if used_r1:
+            stats[source]["used_by_r1"] = len(excluded)
         made = 0
         taken = collections.Counter()
         # phase 0: an item that prefers a final particle skips groups without one (the group stays available);
@@ -169,9 +220,9 @@ def build(args):
         if made < want_n:
             raise SystemExit(f"{source}: only {made} usable items")
         stats[source]["items"] = made
-    for source in PER_SOURCE:
+    for source in per_source:
         rows = sorted((r for r in records if r["source"] == source),
-                      key=lambda r: hashlib.sha256(f'{SEED}/{r["group"]}'.encode()).hexdigest())
+                      key=lambda r: hashlib.sha256(f'{seed}/{r["group"]}'.encode()).hexdigest())
         for n, r in enumerate(rows):
             r["split"] = ("development", "test")[n % 2]
             r["id"] = f'zh-colloq-{source}-{hashlib.sha256(f'{source}|{r["unit"]}|{r["span"][0]}'.encode()).hexdigest()[:10]}'
@@ -182,7 +233,7 @@ def build(args):
                                        span=r["span"], target=r["text"],
                                        **({"own_doc": r["group"]} if r["source"] == "r1" else {})) for r in records])
     P.write(out / "records.jsonl", records)
-    manifest = dict(version=VERSION + "-draft", seed=SEED, per_source=PER_SOURCE, p_chat=P_CHAT,
+    manifest = dict(version=cfg["version"] + "-draft", seed=seed, per_source=per_source, p_chat=P_CHAT,
                     build={k: dict(v) for k, v in stats.items()}, counts=counts(records),
                     python=sys.version.split()[0])
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
@@ -221,7 +272,8 @@ def freeze(args):
             digests[name] = hashlib.sha256((out / name).read_bytes()).hexdigest()
     draft_manifest = json.loads((draft / "manifest.json").read_text(encoding="utf-8"))
     by_source = collections.Counter(r["source"] for r in records if r["id"] in flagged)
-    manifest = dict(version=VERSION, seed=draft_manifest["seed"], per_source=draft_manifest["per_source"],
+    version = draft_manifest["version"].removesuffix("-draft")
+    manifest = dict(version=version, seed=draft_manifest["seed"], per_source=draft_manifest["per_source"],
                     p_chat=draft_manifest["p_chat"], build=draft_manifest["build"],
                     overlap=dict(min_len=summary["min_len"], corpus_docs=sum(summary["corpus_docs"].values()),
                                  screened=summary["screened"], dropped=len(flagged), dropped_by_source=dict(by_source)),
@@ -238,6 +290,8 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     p = commands.add_parser("build")
     p.add_argument("out")
+    p.add_argument("--release", choices=tuple(RELEASES), default="r1")
+    p.add_argument("--exclude", action="append", default=[])
     p = commands.add_parser("freeze")
     p.add_argument("draft")
     p.add_argument("out")

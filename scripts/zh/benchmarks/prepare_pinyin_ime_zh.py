@@ -57,6 +57,44 @@ BUCKETS = ((5, 7), (8, 12), (13, 20))
 VARIANTS = 5
 ATTEMPTS = 200
 VERSION = "ime-pinyin-zh-v1-r1"
+RELEASES = {
+    "r1": {"version": VERSION, "seed": SEED, "exclude": ()},
+    "r2": {
+        "version": "ime-pinyin-zh-v1-r2",
+        "seed": 20261208,
+        "exclude": (
+            "outputs/benchmarks/ime-pinyin-zh-v1/draft-r1",
+            "outputs/benchmarks/ime-pinyin-zh-v1/frozen-r1",
+        ),
+    },
+}
+
+
+def load_excluded_dialogues(dirs):
+    used = set()
+    for raw_dir in dirs:
+        d = Path(raw_dir)
+        if not d.is_absolute():
+            d = ROOT / d
+        rec_file = d / "records.jsonl"
+        if rec_file.exists():
+            with open(rec_file, encoding="utf-8") as stream:
+                for line in stream:
+                    if line.strip():
+                        r = json.loads(line)
+                        used.add(f'{r["source"]}|{r["source_split"]}|{r["dialogue_id"]}')
+        elif d.name.startswith("draft"):
+            raise SystemExit(f"missing draft exclusions: {rec_file}")
+        else:
+            for split in ("development", "test"):
+                sp_file = d / f"{split}.jsonl"
+                if sp_file.exists():
+                    with open(sp_file, encoding="utf-8") as stream:
+                        for line in stream:
+                            if line.strip():
+                                r = json.loads(line)
+                                used.add(f'{r["source"]}|{r["source_split"]}|{r["dialogue_id"]}')
+    return used
 
 
 def load(name):
@@ -111,6 +149,10 @@ def record(text, syllables, jieba, rng):
 
 
 def build(args):
+    cfg = RELEASES[args.release]
+    seed = cfg["seed"]
+    exclude_dirs = tuple(args.exclude) if args.exclude else cfg["exclude"]
+    used_r1 = load_excluded_dialogues(exclude_dirs) if exclude_dirs else set()
     predict, standard = load("prepare_predict_ime_zh"), load("prepare_standard_ime_zh")
     out = Path(args.out)
     out.mkdir(parents=True)
@@ -133,13 +175,15 @@ def build(args):
             stats[d["source"]]["used_by_predict"] += 1
         elif k in dropped:
             stats[d["source"]]["leak_scan_hit"] += 1
+        elif k in used_r1:
+            stats[d["source"]]["used_by_r1"] += 1
         else:
             pools[d["source"]].append(d)
     for source, found in predict.candidates.counts.items():
         stats[source].update(found)
     seen_text, items, records = set(), [], []
     for source in SOURCES:
-        rng = random.Random(f"{SEED}/{source}")
+        rng = random.Random(f"{seed}/{source}")
         dialogues = sorted(pools[source], key=lambda d: (d["source_split"], d["dialogue_id"]))
         stats[source]["clean_candidates"] = len(dialogues)
         rng.shuffle(dialogues)
@@ -183,11 +227,13 @@ def build(args):
             records.append(dict(meta, **rec))
             made += 1
         if made < args.per_source:
-            raise SystemExit(f"{source}: only {made} usable dialogues")
+            if args.release == "r1" and not exclude_dirs:
+                raise SystemExit(f"{source}: only {made} usable dialogues")
+            stats[source]["shortfall"] = args.per_source - made
         stats[source]["items"] = made
     for source in SOURCES:
         rows = sorted((r for r in records if r["source"] == source),
-                      key=lambda r: hashlib.sha256(f'{SEED}/{r["dialogue_id"]}'.encode()).hexdigest())
+                      key=lambda r: hashlib.sha256(f'{seed}/{r["dialogue_id"]}'.encode()).hexdigest())
         for n, r in enumerate(rows):
             r["split"] = ("development", "test")[n % 2]
             r["id"] = f'zh-pin-{source}-{hashlib.sha256((source + "|" + r["source_split"] + "|" + r["dialogue_id"]).encode()).hexdigest()[:10]}'
@@ -199,7 +245,7 @@ def build(args):
                           span=[0, len(r["text"])], target=r["text"]))
     write(out / "items.jsonl", items)
     write(out / "records.jsonl", records)
-    manifest = dict(version=VERSION + "-draft", seed=SEED, per_source=args.per_source, sources=list(SOURCES),
+    manifest = dict(version=cfg["version"] + "-draft", seed=seed, per_source=args.per_source, sources=list(SOURCES),
                     build={k: dict(v) for k, v in stats.items()}, counts=counts(records), python=sys.version.split()[0])
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(json.dumps(manifest, ensure_ascii=False, indent=1))
@@ -242,7 +288,8 @@ def freeze(args):
         digests[f"{split}.jsonl"] = hashlib.sha256((out / f"{split}.jsonl").read_bytes()).hexdigest()
     draft_manifest = json.loads((draft / "manifest.json").read_text(encoding="utf-8"))
     by_source = collections.Counter(r["source"] for r in records if r["id"] in flagged)
-    manifest = dict(version=VERSION, seed=draft_manifest["seed"], sources=draft_manifest["sources"],
+    version = draft_manifest["version"].removesuffix("-draft")
+    manifest = dict(version=version, seed=draft_manifest["seed"], sources=draft_manifest["sources"],
                     build=draft_manifest["build"],
                     overlap=dict(min_len=summary["min_len"], corpus_docs=sum(summary["corpus_docs"].values()),
                                  screened=summary["screened"], dropped=len(flagged), dropped_by_source=dict(by_source)),
@@ -260,6 +307,8 @@ def main():
     p = commands.add_parser("build")
     p.add_argument("out")
     p.add_argument("--per-source", type=int, default=300)
+    p.add_argument("--release", choices=tuple(RELEASES), default="r1")
+    p.add_argument("--exclude", action="append", default=[])
     p = commands.add_parser("freeze")
     p.add_argument("draft")
     p.add_argument("out")

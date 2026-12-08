@@ -59,6 +59,13 @@ def counts(records):
     return dict(sorted(c.items()))
 
 
+def _rel_dir(raw_dir):
+    p = Path(raw_dir)
+    if p.is_absolute():
+        return p.resolve().relative_to(ROOT.resolve()).as_posix()
+    return p.as_posix()
+
+
 def build(args):
     import jieba
     jieba.setLogLevel(60)
@@ -66,9 +73,10 @@ def build(args):
     out.mkdir(parents=True)
     sources = dict(SOURCES)
     if args.source:
-        sources = dict(s.split("=", 1) for s in args.source)
-    if args.split == "test" and any(Path(d).name == "frozen-r1" for d in sources.values()):
-        raise SystemExit("the test version is built from the r2 tests of Loop20M-v2 Phase 0d, not from r1")
+        sources = {n: _rel_dir(d) for n, d in (s.split("=", 1) for s in args.source)}
+    if args.split == "test" and any(Path(d).name != "frozen-r2" for d in sources.values()):
+        raise SystemExit("the test version is built from the r2 tests of Loop20M-v2 Phase 0d (frozen-r2)")
+    version = "ime-pinyin-zh-newword-v1-r2" if args.split == "test" else VERSION
     lexicon_path, readings = ROOT / args.lexicon, ROOT / args.readings
     data = json.loads(lexicon_path.read_text("utf-8"))
     lexicon = zh_slot.SlotLexicon(data, "eval", eval_tiers=("rare",))
@@ -87,7 +95,7 @@ def build(args):
                               span=[0, len(r["infield"])], target=r["infield"]))
     P.write(out / "records.jsonl", records)
     P.write(out / "items.jsonl", items)
-    manifest = dict(version=VERSION + "-draft", seed=SEED, split=args.split,
+    manifest = dict(version=version + "-draft", seed=SEED, split=args.split,
                     sources={n: {"frozen": d, "manifest_sha256": sha(ROOT / d / "manifest.json")}
                              for n, d in sources.items()},
                     lexicon_sha256=sha(lexicon_path), readings_sha256=sha(readings), jieba=zh_slot.jieba_version(),
@@ -108,11 +116,12 @@ def freeze(args):
     kept = [r for r in records if r["cluster"] not in dropped]
     draft_manifest = json.loads((draft / "manifest.json").read_text(encoding="utf-8"))
     split = draft_manifest["split"]
+    version = draft_manifest["version"].removesuffix("-draft")
     out.mkdir(parents=True)
     P.write(out / f"{split}.jsonl", kept)
     P.write(out / f"{split}-contexts.jsonl", [dict(id=r["id"], infield=r["infield"]) for r in kept])
     digests = {name: sha(out / name) for name in (f"{split}.jsonl", f"{split}-contexts.jsonl")}
-    manifest = dict(version=VERSION, **{k: draft_manifest[k] for k in
+    manifest = dict(version=version, **{k: draft_manifest[k] for k in
                                         ("seed", "split", "sources", "lexicon_sha256", "readings_sha256", "jieba",
                                          "eval_tiers", "build")},
                     overlap=dict(min_len=summary["min_len"], corpus_docs=sum(summary["corpus_docs"].values()),
