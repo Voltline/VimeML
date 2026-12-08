@@ -1,5 +1,7 @@
 # rs-p05 test confirmation plan (new-word reuse, `vimeml-zh-v2-20m`)
 
+> Run on 2026-12-08 (run-01): passed; see the [confirmation report](../reports/zh-newword-reuse-confirmation-20261208/report.md).
+
 Drafted 2026-12-08 and committed before the r2 tests are built (preregistered). The Chinese version, [docs/zh-CN/zh/benchmarks/confirmation-zh-newword-reuse-plan.md](../../zh-CN/zh/benchmarks/confirmation-zh-newword-reuse-plan.md), is the reference text.
 
 ## Question

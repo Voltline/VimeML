@@ -1,5 +1,7 @@
 # rs-p05 test 确认计划（新词复用，`vimeml-zh-v2-20m`）
 
+> 已于 2026-12-08 执行（run-01），判定通过，详见[确认报告](../reports/zh-newword-reuse-confirmation-20261208/report.md)。
+
 2026-12-08 起草，在构建 r2 test 之前提交（预注册）。本文是参考文本，英文版见 [docs/zh/benchmarks/confirmation-zh-newword-reuse-plan.md](../../../zh/benchmarks/confirmation-zh-newword-reuse-plan.md)。
 
 ## 要回答的问题
