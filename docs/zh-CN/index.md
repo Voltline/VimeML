@@ -101,6 +101,7 @@ Mac 任务说明（交给 macOS 会话的任务书，上面每份报告对应其
 | [zh-v1 神经引擎探针](zh/mac/mac-zh-v1-ane-probe.md) | 第 0 步：ANE 是否值得作为 20M 模型的部署路径 |
 | [vimeml-zh-v2-20m](zh/mac/mac-zh-v2-20m.md) | `kd-cont` 的 Core ML 构建与 Vime task mode 接入 |
 | [vimeml-zh-v2-20m colloq-c40](zh/mac/mac-zh-v2-20m-colloq.md) | 换 c40 权重重建并在 Vime 替换；含 2026-11-23 Mac 结果与搜索门槛偏离（122/125） |
+| [vimeml-zh-v2-20m 候选 rs-p05](zh/mac/mac-zh-v2-20m-rs-p05.md) | 新词复用胜出臂，test 确认前先做 Mac Core ML 构建与对齐（2026-12-08）：对齐最大 3.8e-5，搜索显示 top 1 124/125（门槛 123），延迟与 c40 相同；test 确认通过前不交给 Vime |
 | [loop20m Core ML 与真机对照](zh/mac/mac-zh-loop20m.md) | 对 5 个代表性 20M Arch2 / Loop 模型（`a0`、`a1`、`a2`、`a4`、`a7`）执行 Core ML 转换、对齐与双 iPhone 筛优 |
 
 ## 日文线

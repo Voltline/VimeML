@@ -106,7 +106,8 @@ c40 原有来源按比例缩小，切分方式与 `nw-s10` 相同。配置为 `c
 
 ## 偏离
 
-无（四个 `zh-reuse-*-12k` store 训练复用样本合计 `934,436 ≥ 260,000`，未调整 `document_share` 或 `partner_share`）。
+- 数据阶段无偏离（四个 `zh-reuse-*-12k` store 训练复用样本合计 `934,436 ≥ 260,000`，未调整 `document_share` 或 `partner_share`）。
+- **Mac Core ML 对齐提前到 test 确认之前（2026-12-08）**：r2 test 尚未冻结，先按 c40 流程完成 `rs-p05` 的 Core ML 构建与对齐，结果见 [mac-zh-v2-20m-rs-p05.md](../mac/mac-zh-v2-20m-rs-p05.md)（全部通过，搜索显示 top 1 124/125）。test 确认的内容与判定不变。
 
 ## 结果（2026-12-07）
 

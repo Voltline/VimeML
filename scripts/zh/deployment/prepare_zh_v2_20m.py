@@ -11,7 +11,7 @@ self rescoring) change.
             lambda 1.6; the 125 cases (keys, contexts) of the v1 fixture zh-generation-v1-lm-r2
   package   ZIP of bundle, FP32 fixtures, generation fixture and reading dictionary, with SHA256SUMS
 
-usage: python -X utf8 scripts/zh/deployment/prepare_zh_v2_20m.py <stage> [--model kd-cont|colloq-c40] [--output ZIP]
+usage: python -X utf8 scripts/zh/deployment/prepare_zh_v2_20m.py <stage> [--model kd-cont|colloq-c40|rs-p05] [--output ZIP]
 --model selects the checkpoint and its own output directories (kd-cont, the default, keeps the original paths).
 """
 import argparse
@@ -50,6 +50,15 @@ MODELS = {
         "FIXTURE": "outputs/vime-fixtures/zh-generation-v2-20m-c40-task-r1",
         "ARM": "pinyin-colloq-c40",
         "PHASE": "v2-20m colloq-c40 (replaces kd-cont): same task mode with self rescoring, same cases"},
+    "rs-p05": {
+        "MODEL_DIR": "artifacts/models/tiny-zh13-12k-pinyin-rs-p05",
+        "CHECKPOINT_SHA256": "31f52f2b88f0884a29ae848fffe263253e4e4101d73e5801f67f186ff09e8cbc",
+        "REFERENCE": "outputs/deployment/vimeml-zh-v2-20m-rs-p05-fp32-input",
+        "BUNDLE": f"artifacts/releases/{RELEASE}-rs-p05/inference",
+        "FIXTURE": "outputs/vime-fixtures/zh-generation-v2-20m-rs-p05-task-r1",
+        "ARM": "pinyin-rs-p05",
+        "PHASE": "v2-20m rs-p05 (new-word reuse candidate after colloq-c40): same task mode with self "
+                 "rescoring, same cases"},
 }
 
 

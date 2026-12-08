@@ -106,7 +106,8 @@ Development only. Every comparison is paired against `nw-ctrl`, λ = 1.6, senten
 
 ## Deviations
 
-None (the four `zh-reuse-*-12k` stores hold `934,436` training reuse samples, clearing the `260,000` gate without raising `document_share` or `partner_share`).
+- No data-stage deviation (the four `zh-reuse-*-12k` stores hold `934,436` training reuse samples, clearing the `260,000` gate without raising `document_share` or `partner_share`).
+- **Mac Core ML alignment moved before test confirmation (2026-12-08)**: the r2 tests are not frozen yet, so the `rs-p05` Core ML build and alignment ran first, as for c40; results in [mac-zh-v2-20m-rs-p05.md](../mac/mac-zh-v2-20m-rs-p05.md) (all pass, search displayed top 1 124/125). Test confirmation is unchanged.
 
 ## Results (2026-12-07)
 
