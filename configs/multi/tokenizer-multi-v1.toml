@@ -1,0 +1,47 @@
+# Trilingual 32K & 48K Unigram tokenizers trained on identical 1:1:1 ZH/JA/EN sample.
+output_dir = "artifacts/tokenizers/multi-v1"
+seed = 20261128
+max_line_bytes = 8192
+vocab_sizes = [32768, 49152]
+character_coverage = 0.9995
+num_threads = 16
+seed_sentencepiece_size = 1000000
+
+# Control IDs 4..14 + newline ID 15 (total 16 reserved IDs 0..15).
+control_symbols = [
+  "<CTX>", "<ZH_PY>", "<JA_KANA>", "<OUT>",
+  "<RES_08>", "<RES_09>", "<RES_10>", "<RES_11>", "<RES_12>", "<RES_13>", "<RES_14>",
+]
+user_defined_symbols = ["\n"]
+
+required_chars = "ぁあぃいぅうぇえぉおかがきぎくぐけげこごさざしじすずせぜそぞただちぢっつづてでとどなにぬねのはばぱひびぴふぶぷへべぺほぼぽまみむめもゃやゅゆょよらりるれろゎわゐゑをんゔゕゖゝゞァアィイゥウェエォオカガキギクグケゲコゴサザシジスズセゼソゾタダチヂッツヅテデトドナニヌネノハバパヒビピフブプヘベペホボポマミムメモャヤュユョヨラリルレロヮワヰヱヲンヴヵヶヷヸヹヺーヽヾ"
+
+zh_web_globs = [
+  "outputs/zh-corpus/export-r1/train/web-*.parquet",
+  "outputs/zh-corpus/export-r2/train/web-*.parquet",
+]
+zh_colloq_globs = ["outputs/zh-corpus/export-r1/train/chat-*.parquet"]
+zh_reading_globs = []
+zh_web_lines = 750000
+zh_colloq_lines = 50000
+zh_reading_lines = 0
+
+ja_web_globs = [
+  "outputs/ja-corpus/export-v1/train/web-*.parquet",
+  "outputs/ja-corpus/export-v2/train/web-*.parquet",
+]
+ja_colloq_globs = ["outputs/ja-corpus/export-colloq-v1/train/*.parquet"]
+ja_reading_globs = ["outputs/ja-corpus/kana-samples-v1/parts/*-train-*.parquet"]
+ja_web_lines = 580000
+ja_colloq_lines = 40000
+ja_reading_lines = 180000
+
+en_web_globs = ["outputs/en-corpus/export-v1/train/web-*.parquet"]
+en_colloq_globs = []
+en_web_lines = 800000
+en_colloq_lines = 0
+
+zh_val_globs = ["outputs/zh-corpus/export-r1/validation/web-*.parquet"]
+ja_val_globs = ["outputs/ja-corpus/export-v1/validation/web-*.parquet"]
+en_val_globs = ["outputs/en-corpus/export-v1/validation/web-*.parquet"]
+validation_lines_per_lang = 5000

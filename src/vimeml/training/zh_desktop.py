@@ -6,7 +6,8 @@ DESKTOP = {("vimeml_tiny_gpt_zh200m", "tiny_gpt_zh200m"): ("model_zh200m", "GPTZ
            ("vimeml_tiny_gpt_zh800m_arch2", "tiny_gpt_zh800m_arch2"): ("model_zh800m_arch2", "GPTZh800mArch2Config",
                                                                      "TinyGPTZh800mArch2"),
            ("vimeml_tiny_gpt_loop_arch2", "tiny_gpt_loop_arch2"): ("model_loop_arch2", "LoopArch2Config",
-                                                                   "LoopArch2Decoder")}
+                                                                   "LoopArch2Decoder"),
+           ("vimeml_multi_v1_arch2", "arch2_decoder"): ("model_zh800m_arch2", "Arch2Config", "Arch2Decoder")}
 
 
 def desktop_family(saved):

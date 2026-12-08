@@ -162,6 +162,8 @@ Mac briefs, the task descriptions handed to the macOS session (each report above
 | --- | --- |
 | [vimeml-multi-v1 plan](multi/training/training-multi-v1-plan.md) | Research-only `Arch2Decoder` 1B (`32K`/`48K`) and 200M (`32K` CE & `1B -> 200M` KD) across ZH / JA / EN: paired 1-epoch raw-document mixtures (`v32768` 163.35B, `v49152` 154.26B), dual Unigram tokenizers, `ja-gen-export-v2`, `en-export-v1`, `en-colloq-v1`, frozen `ime-en-v1`, natural code-switching anchors |
 | [vimeml-multi-v1 development evaluation](multi/reports/multi-v1-eval-20261206/report.md) | 2026-12-06, development and validation only (test/blind unopened; desktop latency deferred): 4/4 runs complete; 32K `200M -> 1B` scaling (`zh_pinyin` 58.22 → 63.73%, `ja_kana` 89.83 → 91.00%, `en` KSR 62.27 → 67.15%); `200M KD` recovers 10.3%–28.6% loss gap & lifts `zh_pinyin` +1.97 pt with slight JA/EN dev dip; `48K` vs `32K` compresses 4.7%–6.6% and lifts JA gen-only (+3.84/+4.67 pt) while trailing on `zh_pinyin` (−0.96 pt) |
+| [vimeml-multi-v1 desktop release scope](multi/release-multi-v1-plan.md) | Registered 2026-12-08: selects the 32K dual-scale desktop suite `vimeml-multi-v1-1b` (`1b/`) and `vimeml-multi-v1-200m` (`200m/`, `multi-200m-32k-kd` primary with CE fallback); `48K` stays research-only; specifies FP32 bundle checks, release gates, and Hugging Face layout |
+| [vimeml-multi-v1 test/blind confirmation plan](multi/benchmarks/confirmation-multi-v1-plan.md) | Preregistered 2026-12-08 before opening test/blind: covers ZH public r2 / colloquial r2 / Standard blind, JA kana / colloquial test, and EN `ime-en-v1` test with development preflight, primary scaling gains, external guards, and KD consistency rules |
 
 ## Experiment records
 

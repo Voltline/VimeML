@@ -35,19 +35,26 @@ def load(checkpoint, tokenizer, device="cpu"):
     saved = torch.load(checkpoint, map_location="cpu", weights_only=True)
     desktop = desktop_family(saved)
     if desktop is not None:
-        # zh-200m / zh-800m: same special ids and scoring, larger shapes (zh-200m arms also 16K/24K/32K)
+        # zh-200m / zh-800m / multi-v1: compatible pad/unk/bos/eos ids and LM scoring
         identity = saved["tokenizer_identity"]
-        if file_sha(tokenizer) != identity["tokenizer_model_sha256"] or identity["special_ids"] != SPECIAL:
+        tok_sha = identity.get("tokenizer_model_sha256") or identity.get("tokenizer_sha256")
+        if saved.get("format") == "vimeml_multi_v1_arch2":
+            special_ok = all(identity.get("special_ids", {}).get(k) == v for k, v in SPECIAL.items())
+        else:
+            special_ok = identity.get("special_ids") == SPECIAL
+        if file_sha(tokenizer) != tok_sha or not special_ok:
             raise ValueError("Tokenizer differs from the checkpoint's tokenizer identity")
         config_class, model_class = desktop
         model = model_class(config_class(**saved["model_config"]))
         model.load_state_dict(saved["model"], strict=True)
         model.to(device).eval()
         processor = spm.SentencePieceProcessor(model_file=str(tokenizer))
-        meta = {"checkpoint": str(checkpoint), "checkpoint_sha256": file_sha(checkpoint), "step": saved["step"],
-                "arm": (saved.get("config") or {}).get("arm"),
+        cfg = saved.get("config") or {}
+        meta = {"checkpoint": str(checkpoint), "checkpoint_sha256": file_sha(checkpoint),
+                "checkpoint_format": saved.get("format"), "step": saved["step"],
+                "arm": cfg.get("arm") or cfg.get("name"),
                 "posttraining": (saved.get("posttraining") or {}).get("stage"),
-                "tokenizer_model_sha256": identity["tokenizer_model_sha256"]}
+                "tokenizer_model_sha256": tok_sha}
         return model, processor, meta
     if saved.get("format") != FORMAT or saved.get("architecture") != ARCHITECTURE:
         raise ValueError("Not a vimeml-tiny-zh-v1 checkpoint")

@@ -1,0 +1,62 @@
+# vimeml-multi-v1 200M (32K vocabulary) online distillation from multi-1b-32k teacher.
+name = "multi-200m-32k-kd"
+stage = "multi-200m-kd"
+output_dir = "artifacts/models/multi-200m-32k-kd"
+
+[model]
+spec = "configs/multi/model-vimeml-multi-v1-200m.toml"
+vocab_size = 32768
+expected_parameters = 202670976
+
+[data]
+root = "artifacts/training-data/multi-v1"
+mixture_dir = "artifacts/training-data/multi-v1/mixtures/v32768"
+mixture_seed = 20261128
+stores = ["zh_web", "zh_colloq", "zh_pinyin", "ja_web", "ja_colloq", "ja_kana", "en_web", "en_colloq"]
+verify_mixture_sha256 = true
+
+[distillation]
+teacher = "artifacts/models/multi-1b-32k/final.pt"
+student_init = "artifacts/models/multi-200m-32k/final.pt"
+alpha = 0.5
+temperature = 1.0
+step_offset = 0
+
+[training]
+device = "cuda"
+precision = "bf16"
+seed = 20261128
+max_steps = 40000
+max_pass_tokens = 65536
+bucket_step = 2048
+learning_rate = 0.00015
+min_learning_rate = 0.000015
+warmup_steps = 1000
+weight_decay = 0.1
+beta1 = 0.9
+beta2 = 0.95
+grad_clip = 1.0
+log_every = 10
+eval_every = 5000
+checkpoint_every = 1000
+keep_every = 10000
+validation_examples = 2000
+validation_batch = 32
+num_workers = 4
+prefetch_factor = 4
+cpu_threads = 4
+smoke_updates = 0
+
+[runtime]
+vimeml_src = "src"
+gqa = "bm64"
+ce = "chunked"
+ce_chunk_size = 4096
+sac_layers = 0
+prewarm = "all"
+async_checkpoint = true
+
+[tracking]
+enabled = false
+project = "multi-1b"
+group = "multi-200m-32k-kd"

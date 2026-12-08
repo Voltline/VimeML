@@ -1,0 +1,19 @@
+# Model specification for vimeml-multi-v1 200M (32K vocabulary, arch2_decoder).
+# Exact parameter count: 202,670,976 (emb 33,554,432 + non-emb 169,116,544).
+[model]
+name = "vimeml-multi-v1"
+variant = "200m"
+arch = "arch2_decoder"
+d_model = 1024
+n_layers = 15
+n_heads = 16
+n_kv_heads = 4
+head_dim = 64
+d_ff = 2816
+rope_theta = 10000.0
+norm_eps = 1e-5
+context_length = 512
+pack_length = 2048
+tie_embeddings = true
+bias = false
+dropout = 0.0

@@ -1,0 +1,41 @@
+# Model specification for vimeml-multi-v1 1B (arch2_decoder).
+[model]
+name = "vimeml-multi-v1"
+variant = "1b"
+arch = "arch2_decoder"
+d_model = 2048
+n_layers = 22
+n_heads = 32
+n_kv_heads = 8
+head_dim = 64
+d_ff = 5504
+rope_theta = 10000.0
+norm_eps = 1e-5
+context_length = 512
+pack_length = 2048
+tie_embeddings = true
+bias = false
+dropout = 0.0
+
+[vocab]
+primary_vocab_size = 32768
+compare_vocab_size = 49152
+pad_id = 0
+unk_id = 1
+bos_id = 2
+eos_id = 3
+ctx_id = 4
+zh_py_id = 5
+ja_kana_id = 6
+out_id = 7
+nl_id = 15
+chunked_ce_size = 4096
+
+[training_backend]
+varlen_backend = "arch2_varlen"
+varlen_block_size = 64
+bucket_step = 2048
+chunked_ce_op = "vimeml::chunked_weighted_ce"
+chunked_ce_size = 4096
+default_max_pass_tokens = 65536
+default_sac_layers = 0

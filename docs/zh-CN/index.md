@@ -131,6 +131,8 @@ Mac 任务说明（交给 macOS 会话的任务书，上面每份报告对应其
 | --- | --- |
 | [vimeml-multi-v1 架构、语料与训练方案](multi/training/training-multi-v1-plan.md) | 中/日/英 `Arch2Decoder` 1B（`32K`/`48K`）与 200M（`32K` CE 及 `1B -> 200M` 蒸馏）研发方案：等原文 1 遍混排（`v32768` 163.35B、`v49152` 154.26B）、双 Unigram 分词器、`ja-gen-export-v2`、`en-export-v1`、`en-colloq-v1`、冻结 `ime-en-v1` 与自然混写策略 |
 | [vimeml-multi-v1 训练与统一开发集评测报告](multi/reports/multi-v1-eval-20261206/report.md) | 2026-12-06，仅用开发/验证集（未开 test/blind，暂缓桌面延迟研究）：4/4 完成；32K 下 `200M -> 1B` 规模增益明确（`zh_pinyin` 58.22→63.73%、`ja_kana` 89.83→91.00%、英文 KSR 62.27→67.15%）；`200M KD` 追回 10.3%–28.6% 损失差距并推高 `zh_pinyin` +1.97 pt（日/英轻微回落）；`48K` 压缩降 4.7%–6.6%、日文独立生成 +3.84/+4.67 pt，`zh_pinyin` −0.96 pt |
+| [vimeml-multi-v1 桌面端发布范围](multi/release-multi-v1-plan.md) | 2026-12-08 登记：选定 32K 双规模桌面套件 `vimeml-multi-v1-1b`（`1b/`）与 `vimeml-multi-v1-200m`（`200m/`，`multi-200m-32k-kd` 主选、CE 回退）；`48K` 仅作研发对照；定义桌面 FP32 零漂移包、确认门禁与 Hugging Face 目录规范 |
+| [vimeml-multi-v1 test / blind 确认计划](multi/benchmarks/confirmation-multi-v1-plan.md) | 2026-12-08 在打开 test/blind 前预注册：覆盖中文公开 r2/口语 r2/Standard blind、日文 kana/口语 test 与英文 `ime-en-v1` test 六项基准；先跑三语开发集预检，再按主假设、外部守门与蒸馏一致性守门一次性判定 |
 
 ## 通用
 

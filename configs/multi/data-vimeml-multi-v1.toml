@@ -1,0 +1,89 @@
+# Data, reading generation, encoding, and mixture spec for vimeml-multi-v1 (trilingual pretraining).
+model_name = "vimeml-multi-v1"
+primary_vocab = 32768
+compare_vocab = 49152
+context_length = 512
+pack_length = 2048
+min_lm_tokens = 8
+seed = 20261128
+
+[sources]
+zh_r1_dir = "outputs/zh-corpus/export-r1"
+zh_r2_dir = "outputs/zh-corpus/export-r2"
+zh_colloq_globs = ["outputs/zh-corpus/export-r1/train/chat-*.parquet"]
+zh_colloq_val_globs = ["outputs/zh-corpus/export-r1/validation/chat-*.parquet"]
+
+ja_v1_dir = "outputs/ja-corpus/export-v1"
+ja_v2_dir = "outputs/ja-corpus/export-v2"
+ja_colloq_dir = "outputs/ja-corpus/export-colloq-v1"
+ja_v1_kana_parts = "outputs/ja-corpus/kana-samples-v1/parts"
+
+en_web_dir = "outputs/en-corpus/export-v1"
+en_colloq_dir = "outputs/en-corpus/export-colloq-v1"
+
+readings_zh = "outputs/zh-readings/dict/vime_pinyin.dict.yaml"
+readings_ja_table = "configs/ja/ja-reading-table.tsv"
+tokenizer_dir = "artifacts/tokenizers/multi-v1"
+
+[zh_pinyin]
+output_dir = "artifacts/training-data/multi-v1/zh-pinyin"
+r2_fraction = 0.60
+reading_fraction = 0.42
+cs_rate = 0.12
+max_ascii_len = 16
+workers = 8
+
+[zh_pinyin.sample]
+kind_weights = { full = 25, mixed = 35, initials = 30, error = 10 }
+target_lengths = [[2, 4, 15], [5, 10, 40], [11, 20, 35], [21, 30, 10]]
+empty_context_probability = 0.10
+max_context_characters = 96
+apostrophe_probability = 0.3
+keep_zh_probability = 0.15
+mixed_abbreviation_range = [0.3, 0.7]
+error_full_share = 0.6
+error_listed_probability = 0.9
+error_single_probability = 0.75
+error_polyphone_share = 0.7
+common_reading_share = 0.05
+listed_boost_probability = 0.5
+
+[ja_kana]
+output_dir = "artifacts/training-data/multi-v1/ja-kana"
+reading_fraction = 0.08
+web_fraction = 0.52
+cs_rate = 0.35
+max_ascii_len = 16
+workers = 8
+kind_weights = { span = 3, sentence = 2 }
+
+[ja_kana.sample]
+target_chars = [4, 40]
+reading_chars = [4, 64]
+context_chars = 64
+run_chars = [6, 100]
+end_at_run_end_probability = 0.5
+runs_tried = 3
+sentences_tried = 3
+
+[encoding]
+output_root = "artifacts/token-data/multi-v1"
+workers = 8
+
+[mixture]
+output_root = "artifacts/training-data/multi-v1/mixtures"
+target_total_tokens_32k = 150000000000
+colloq_target_share_per_lang = 0.025
+max_colloq_repeats = 6.0
+
+[probe]
+cs_output = "outputs/benchmarks/cs-probe-v1/items.json"
+cs_limit_per_lang = 300
+
+[en_colloq]
+input_dir = "outputs/en-corpus/export-v1/train"
+work_dir = "outputs/en-corpus/colloq-work"
+export_dir = "outputs/en-corpus/export-colloq-v1"
+heldout_rate = 0.02
+zero_sample_rate = 0.01
+per_band = 1000
