@@ -112,7 +112,7 @@ Mac briefs, the task descriptions handed to the macOS session (each report above
 | [zh-v1 Neural Engine probe](zh/mac/mac-zh-v1-ane-probe.md) | Step 0: whether the ANE is worth a deployment path for the 20M models |
 | [vimeml-zh-v2-20m](zh/mac/mac-zh-v2-20m.md) | Core ML build of `kd-cont` and task-mode integration in Vime |
 | [vimeml-zh-v2-20m colloq-c40](zh/mac/mac-zh-v2-20m-colloq.md) | Rebuild with c40 weights and swap in Vime; includes the 2026-11-23 Mac result and its search-gate deviation (122/125) |
-| [vimeml-zh-v2-20m candidate rs-p05](zh/mac/mac-zh-v2-20m-rs-p05.md) | New-word reuse winner, Core ML built and aligned on the Mac before test confirmation (2026-12-08): alignment max 3.8e-5, search displayed top 1 124/125 (gate 123), latency equal to c40; not handed to Vime until test confirmation |
+| [vimeml-zh-v2-20m candidate rs-p05](zh/mac/mac-zh-v2-20m-rs-p05.md) | New-word reuse winner, Core ML built and aligned on the Mac before test confirmation (2026-12-08): alignment max 3.8e-5, search displayed top 1 124/125 (gate 123), latency equal to c40; Vime branch test passed (fixture 123/125, 13 Pro and 16 Pro Max equal to c40, no code change), merged only after test confirmation |
 | [loop20m Core ML & Vime comparison](zh/mac/mac-zh-loop20m.md) | Convert, align, and screen 5 representative 20M Arch2 / Loop models (`a0`, `a1`, `a2`, `a4`, `a7`) for dual-iPhone comparison |
 
 ## Japanese line

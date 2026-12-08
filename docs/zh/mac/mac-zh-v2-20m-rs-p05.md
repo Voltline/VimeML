@@ -58,3 +58,33 @@ Same shape; the differences go both ways and are measurement noise.
 
 1. Loop20M-v2 Phase 0d freezes the r2 colloquial and public pinyin tests; the new-word test version is built from them; preregistered test confirmation.
 2. If it passes, Vime swaps the resource per the Vime part of the [c40 brief](mac-zh-v2-20m-colloq.md) and runs the fixture gate (displayed top 1 ≥ 123/125) and the iPhone 13 Pro device checks.
+
+## Vime integration test (2026-12-08)
+
+On a Vime branch, rs-p05 replaced c40's four files in place (model, manifest, KV fixture, generation fixture) with no code change. The branch is not pushed and is merged only after test confirmation passes.
+
+**Fixture gate** (simulator, INT8 vs FP32 fixture, 125 cases)
+
+| Item | Result | Gate |
+| --- | ---: | ---: |
+| `prompt_ids` identical | 125/125 | 125 |
+| Displayed top 1 | 123/125 (124 on the Mac) | ≥ 123, pass |
+| Final score difference | at most 0.567 | about 0.6 |
+
+- The two displayed top 1 differences are mixed inputs, swaps of near-tied neighbours: `zh-pin-cped-c68c09b368/mixed`, `zh-pin-risawoz-a2eeb241ef/mixed`.
+- 28 cases have different text sets, all at ranks 7–10; only `zh-pin-risawoz-85008309ed/initials` sits 0.73 above the tenth score, the rest within 0.31. This is the same kind as c40 (14 cases differing above rank 10 on the Mac) and v1's released INT8 package (86/125 identical sets): INT8 beam paths on long abbreviated input, with alignment passing at about 2e-5. Recorded as a note, not a failure.
+
+**Devices** (one Release build, c40 and rs-p05 alternating, two rounds each)
+
+| Metric | 13 Pro c40 | 13 Pro rs-p05 | 16 Pro Max c40 | 16 Pro Max rs-p05 |
+| --- | --- | --- | --- | --- |
+| Rime rerank p50 / p95 (ms) | 4.1 / 8.0, 4.0 / 7.5 | 4.1 / 7.6, 4.0 / 7.5 | 2.8 / 5.0 | 2.7 / 4.8 |
+| Keys within 60 ms | 100% | 100% | 100% | 100% |
+| Cold load, rerank / generation (ms) | 982 / 448, 835 / 409 | 950 / 414, 827 / 400 | 991 / 351, 597 / 339 | 591 / 303, 591 / 303 |
+| Peak memory (MB) | 82.4, 82.5 | 84.9, 83.5 | 91.9, 85.1 | 84.3, 85.0 |
+| Per-key generation p50 / p95 (ms) | 54.5 / 136.6, 52.0 / 136.5 | 52.3 / 136.3, 52.3 / 136.8 | 34.0 / 94.7, 34.5 / 87.4 | 34.2 / 90.2, 32.9 / 86.7 |
+| One-shot generation p50 / p95 (ms) | 92.9 / 157.2, 91.0 / 155.6 | 91.3 / 156.4, 91.7 / 156.8 | 59.8 / 103.4, 56.7 / 98.1 | 57.3 / 98.5, 57.4 / 97.8 |
+
+The differences lie within round-to-round variation; the slower first-round cold loads are a first-load cache effect on both sides. Rerank stays within 60 ms on every key on both phones. Per-key generation is within 60 ms for about 56% of keys on the 13 Pro, as for c40; whole-sentence generation stays behind its development switch. The weights in each build were checked against their model.
+
+The only remaining condition is the [test confirmation](../benchmarks/confirmation-zh-newword-reuse-plan.md): if it passes, the Vime branch is merged and shipped; if not, the branch is dropped.
