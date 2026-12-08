@@ -654,11 +654,11 @@ def _run_tasks(root, tasks, device_spec="cuda"):
             fut.result()
 
 
-def _merge_zh_pinyin_shards(root, shard_dirs, frozen_rel, out_dir):
+def _merge_zh_pinyin_shards(root, shard_dirs, frozen_rel, out_dir, contexts=None, confirmation=None):
     from vimeml.benchmarks import pinyin_gen_zh as pg
     from vimeml.benchmarks import zh_newword_reuse_confirm as znr
 
-    records, _ = pg.load_set(root / frozen_rel, limit=0, split="test")
+    records, _ = pg.load_set(root / frozen_rel, limit=0, split="test", contexts=contexts, confirmation=confirmation)
     order = {r["id"]: i for i, r in enumerate(records)}
     rows = [row for d in shard_dirs for row in pg.read_jsonl(d / "rows.jsonl")]
     rows.sort(key=lambda r: order[r["id"]])
@@ -758,6 +758,7 @@ def _norm_pinyin_paired(base, new):
     res = znr._pinyin_paired(base, new, LAMBDA)
     return {
         **res,
+        "net": int(res["gained"]) - int(res["lost"]),
         "gain": res["gained"],
         "loss": res["lost"],
         "cluster_sign_flip_p": res["p"],
@@ -850,25 +851,50 @@ def run(root, device="cuda", preflight_only=False):
         raise SystemExit("the vimeml-multi-v1 confirmation already finished; it is not rerun")
 
     (root / BASE).mkdir(parents=True, exist_ok=True)
-    out = root / BASE / f"run-{len(list((root / BASE).glob('run-*'))) + 1:02d}"
-    out.mkdir()
-    rel_out = out.relative_to(root).as_posix()
+    last = record["attempts"][-1] if record["attempts"] else None
+    resume_dir = (root / BASE / last["directory"]) if (last and last.get("status") == "opened") else None
+    if (
+        resume_dir is not None
+        and resume_dir.is_dir()
+        and not (resume_dir / "summary.json").exists()
+        and not preflight_only
+    ):
+        attempt = last
+        out = resume_dir
+        rel_out = out.relative_to(root).as_posix()
+        pf_path = out / "preflight.json"
+        if pf_path.is_file():
+            saved_pf = json.loads(pf_path.read_text(encoding="utf-8"))
+            if not saved_pf.get("passed"):
+                raise SystemExit("existing preflight.json did not pass")
+        else:
+            check = preflight(root, out, device)
+            write_json(pf_path, {**check, "baselines": baseline_record})
+            if not check["passed"]:
+                raise SystemExit(f"preflight failed ({json.dumps(check)}); test not opened")
+        opened_head = attempt["plan"].get("opened_head") or attempt["plan"]["head"]
+        attempt["plan"] = {**plan, "opened_head": opened_head}
+        write_json(ledger, record)
+    else:
+        out = root / BASE / f"run-{len(list((root / BASE).glob('run-*'))) + 1:02d}"
+        out.mkdir()
+        rel_out = out.relative_to(root).as_posix()
 
-    check = preflight(root, out, device)
-    write_json(out / "preflight.json", {**check, "baselines": baseline_record})
-    if not check["passed"]:
-        raise SystemExit(f"preflight failed ({json.dumps(check)}); test not opened")
-    if preflight_only:
-        return {"preflight": check, "baselines": baseline_record, "directory": str(out)}
+        check = preflight(root, out, device)
+        write_json(out / "preflight.json", {**check, "baselines": baseline_record})
+        if not check["passed"]:
+            raise SystemExit(f"preflight failed ({json.dumps(check)}); test not opened")
+        if preflight_only:
+            return {"preflight": check, "baselines": baseline_record, "directory": str(out)}
 
-    attempt = {
-        "directory": out.name,
-        "plan": plan,
-        "status": "opened",
-        "opened_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-    }
-    record["attempts"].append(attempt)
-    write_json(ledger, record)
+        attempt = {
+            "directory": out.name,
+            "plan": plan,
+            "status": "opened",
+            "opened_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        }
+        record["attempts"].append(attempt)
+        write_json(ledger, record)
 
     sys.path.insert(0, str(root / "scripts/zh/benchmarks"))
     import contexts_pinyin_ime_zh as C  # noqa: E402
@@ -923,10 +949,12 @@ def run(root, device="cuda", preflight_only=False):
         pub_r, pub_s = _merge_zh_pinyin_shards(
             root, [out / f"{m}-public-r2-test-s0", out / f"{m}-public-r2-test-s1"],
             PUBLIC_R2_FROZEN, out / f"{m}-public-r2-test",
+            contexts=pub_test_ctx, confirmation=plan,
         )
         col_r, col_s = _merge_zh_pinyin_shards(
             root, [out / f"{m}-colloq-r2-test-s0", out / f"{m}-colloq-r2-test-s1"],
             COLLOQ_R2_FROZEN, out / f"{m}-colloq-r2-test",
+            contexts=col_test_ctx, confirmation=plan,
         )
         zh_pub_rows[m], zh_pub_tables[m] = pub_r, pub_s["table"]
         zh_col_rows[m], zh_col_tables[m] = col_r, col_s["table"]

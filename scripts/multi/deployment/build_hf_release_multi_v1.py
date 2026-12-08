@@ -210,6 +210,7 @@ def main():
     from vimeml.deployment.ja_search import KanaIndex, to_hiragana
     from vimeml.deployment.multi_v1 import (
         BOS_ID,
+        MULTI_SPECIAL_IDS,
         EnglishPieceDecoder,
         _log_softmax_np,
         configure_fp32,
@@ -223,7 +224,6 @@ def main():
     )
     from vimeml.deployment.zh_torch_backend import ModelBatchBackend
     from vimeml.posttraining.zh_readings import ReadingTable
-    from vimeml.training.joint_zh13 import SPECIAL
 
     torch.set_num_threads(args.threads)
     configure_fp32(args.device)
@@ -294,7 +294,7 @@ def main():
             )
             result = {"model": args.model, "context": args.context, "prefix": prefix, "predictions": preds}
         elif args.zh_predict:
-            lm = predict_zh.VimeLM(model, sp, args.device, SPECIAL)
+            lm = predict_zh.VimeLM(model, sp, args.device, MULTI_SPECIAL_IDS)
             preds = predict_zh.predict(lm, args.previous, args.context, beam=args.beam, top=args.topk)
             result = {
                 "model": args.model,
@@ -360,7 +360,7 @@ SentencePiece, PyTorch, and other runtime dependencies are installed separately 
 
 def _git(repo, *args):
     return subprocess.run(
-        ["git", "-C", str(repo), "-c", "safe.directory=*", *args],
+        ["git", "-C", str(repo), *args],
         check=True,
         capture_output=True,
         text=True,
@@ -609,8 +609,8 @@ Opened once under a preregistered confirmation plan across six held-out `test` /
 
 | Benchmark | Metric | V4.2 rerank | `ja-v6-20m` (`c40`) | `ja-v6-200m` | **`v1-200m`** | **`v1-1b`** |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `ime-kana-ja-v1` test | Lenient / Exact Top-1 | `85.00` / `67.00` | `88.00` / `71.67` | `89.33` / `73.00` | **{jk[arm200_key]["notation_lenient"]["top1"]["percent"]:.2f}** / **{jk[arm200_key]["exact"]["top1"]["percent"]:.2f}** | **{jk["1b"]["notation_lenient"]["top1"]["percent"]:.2f}** / **{jk["1b"]["exact"]["top1"]["percent"]:.2f}** |
-| `ime-kana-ja-colloq-v1` test | Lenient / Exact Top-1 | `84.83` / `63.50` | `89.50` / `74.00` | `90.00` / `75.33` | **{jc[arm200_key]["notation_lenient"]["top1"]["percent"]:.2f}** / **{jc[arm200_key]["exact"]["top1"]["percent"]:.2f}** | **{jc["1b"]["notation_lenient"]["top1"]["percent"]:.2f}** / **{jc["1b"]["exact"]["top1"]["percent"]:.2f}** |
+| `ime-kana-ja-v1` test | Lenient / Exact Top-1 | `85.00` / `67.00` | `88.00` / `71.67` | `89.33` / `73.00` | **{jk[arm200_key]["notation_lenient_top1"]["rate"]:.2f}** / **{jk[arm200_key]["exact_top1"]["rate"]:.2f}** | **{jk["1b"]["notation_lenient_top1"]["rate"]:.2f}** / **{jk["1b"]["exact_top1"]["rate"]:.2f}** |
+| `ime-kana-ja-colloq-v1` test | Lenient / Exact Top-1 | `84.83` / `63.50` | `89.50` / `74.00` | `90.00` / `75.33` | **{jc[arm200_key]["notation_lenient_top1"]["rate"]:.2f}** / **{jc[arm200_key]["exact_top1"]["rate"]:.2f}** | **{jc["1b"]["notation_lenient_top1"]["rate"]:.2f}** / **{jc["1b"]["exact_top1"]["rate"]:.2f}** |
 
 ### English (`ime-en-v1` test, `400` items: `200` web + `200` colloquial)
 
@@ -705,7 +705,7 @@ def main():
 
     # 3. Clean source snapshot from git archive HEAD
     archive_bytes = subprocess.check_output(
-        ["git", "-C", str(repo_root), "-c", "safe.directory=*", "archive", "--format=tar", "HEAD", *SOURCE_ENTRIES],
+        ["git", "-C", str(repo_root), "archive", "--format=tar", "HEAD", *SOURCE_ENTRIES],
     )
     src_out = out_dir / "source"
     src_out.mkdir(parents=True, exist_ok=True)

@@ -310,6 +310,82 @@ class MultiV1ReleaseTest(unittest.TestCase):
             )
             self.assertNotEqual(bad.returncode, 0)
 
+    def test_merge_zh_pinyin_test_shards_and_readme_render(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            frozen = work / "outputs/benchmarks/ime-pinyin-zh-v1/frozen-r2"
+            frozen.mkdir(parents=True)
+            records = [
+                {
+                    "id": "rec-0", "split": "test", "text": "今天去吃饭",
+                    "full_input": "jintianquchifan", "words": ["今天", "去", "吃饭"], "abbreviations": [],
+                },
+                {
+                    "id": "rec-1", "split": "test", "text": "明天见",
+                    "full_input": "mingtianjian", "words": ["明天", "见"], "abbreviations": [],
+                },
+            ]
+            (frozen / "test.jsonl").write_text(
+                "\n".join(json.dumps(r, ensure_ascii=False) for r in records) + "\n", encoding="utf-8"
+            )
+            ctx_path = work / "public-r2-test-contexts.jsonl"
+            ctx_path.write_text(
+                "\n".join(json.dumps({"id": r["id"], "infield": ""}) for r in records) + "\n", encoding="utf-8"
+            )
+            shard0 = work / "s0"
+            shard1 = work / "s1"
+            for d, rec in ((shard0, records[0]), (shard1, records[1])):
+                d.mkdir()
+                row = {
+                    "id": rec["id"], "kind": "full", "input": rec["full_input"], "text": rec["text"],
+                    "gen": [rec["text"]], "genScores": [-1.0], "prior": [-1.0], "calls": 1, "rows": 1,
+                }
+                (d / "rows.jsonl").write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
+                (d / "summary.json").write_text(
+                    json.dumps({"model": "1b", "checkpoint_sha256": "abc", "prior_failures": 0, "seconds": 1.0}),
+                    encoding="utf-8",
+                )
+            merged_rows, merged_sum = mc._merge_zh_pinyin_shards(
+                work,
+                [shard0, shard1],
+                "outputs/benchmarks/ime-pinyin-zh-v1/frozen-r2",
+                work / "merged",
+                contexts=ctx_path,
+                confirmation={"path": "plan.md", "commit": "abc123"},
+            )
+            self.assertEqual([r["id"] for r in merged_rows], ["rec-0", "rec-1"])
+            self.assertEqual(merged_sum["inputs"], 2)
+            self.assertEqual(merged_sum["table"]["all"]["rescored_top1"], 100.0)
+
+            pin = {"all": {"rescored_top1": 60.0}, "full": {"rescored_top1": 80.0}, "mixed": {"rescored_top1": 55.0}, "initials": {"rescored_top1": 30.0}}
+            ja_t = {"notation_lenient_top1": {"rate": 90.0}, "exact_top1": {"rate": 75.0}}
+            en_blk = {"next_word_top1": 23.0, "next_word_top3": 36.0, "prefix": {"p1": {"top1": 50.0}, "p2": {"top1": 66.0}, "p50": {"top1": 77.0}}, "ksr": 67.0}
+            confirm_sum = {
+                "table": {
+                    "zh_public_r2": {"1b": pin, "200m-kd": pin, "zh-v2-20m": pin},
+                    "zh_colloq_r2": {"1b": pin, "200m-kd": pin, "zh-v2-20m": pin},
+                    "zh_standard_blind": {
+                        "full": {"1b": {"all": {"top1": 1370, "top1_rate": 0.948}}, "200m-kd": {"all": {"top1": 1367, "top1_rate": 0.946}}},
+                        "abbrev": {"rime": {"all": {"top1": 147}}, "zh-v1": {"all": {"top1": 337}}, "1b": {"all": {"top1": 339, "top1_rate": 0.3516}}, "200m-kd": {"all": {"top1": 330, "top1_rate": 0.3423}}},
+                    },
+                    "ja_kana": {"1b": ja_t, "200m-kd": ja_t},
+                    "ja_colloq": {"1b": ja_t, "200m-kd": ja_t},
+                    "ime_en_v1": {
+                        "1b": {"overall": en_blk, "by_track": {"web": en_blk, "colloq": en_blk}},
+                        "200m-kd": {"overall": en_blk, "by_track": {"web": en_blk, "colloq": en_blk}},
+                    },
+                },
+                "tests_1b": {
+                    "h1_zh_pinyin": {"diff": 5.0, "p": 1e-4},
+                    "h1_ja_kana_vs_v42": {"net": 25, "p": 1e-3},
+                    "h1_en_ksr": {"ksr_diff_points": 5.0, "net": 120, "p": 1e-4},
+                },
+            }
+            m_meta = {"checkpoint_step": 318382, "parameter_count": 202670976}
+            readme = hf_builder._build_readme(m_meta, m_meta, "multi-200m-32k-kd", confirm_sum, {}, {})
+            self.assertIn("90.00", readme)
+            self.assertIn("75.00", readme)
+
 
 if __name__ == "__main__":
     unittest.main()
