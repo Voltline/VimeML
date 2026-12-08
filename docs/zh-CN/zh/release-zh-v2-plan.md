@@ -10,7 +10,7 @@ v2 是 vimeml-tiny-zh-v1 之后的中文模型系列。v2 的模型都能直接*
 
 | 发布名称 | 端 | 规模 | 分词器 | 候选来源 | 状态 |
 | --- | --- | ---: | --- | --- | --- |
-| `vimeml-zh-v2-20m` | 手机 | 约 20M | 12K（与 v1 相同） | `colloq-c40`：蒸馏版 `kd-cont`（[评测](reports/zh-kd-eval-20261117/report.md)）再做口语后训练（[计划](training/training-zh-colloq-plan.md)），2026-11-23 取代 `kd-cont` | **已发布**（2026-11-23，Hugging Face `Voltline/vimeml-zh-v2` 的 `20m/`，revision `21ced6b7`）；test：公开集 51.4%，口语集 42.3%（[报告](reports/zh-colloq-confirmation-20261123/report.md)）；Mac：[交接与结果](mac/mac-zh-v2-20m-colloq.md) |
+| `vimeml-zh-v2-20m` | 手机 | 约 20M | 12K（与 v1 相同） | `rs-p05`：`colloq-c40` 再做新词复用（[计划](training/training-zh-newword-reuse-plan.md)），2026-12-08 取代 `colloq-c40`。`colloq-c40` 是蒸馏版 `kd-cont`（[评测](reports/zh-kd-eval-20261117/report.md)）再做口语后训练（[计划](training/training-zh-colloq-plan.md)），2026-11-23 取代 `kd-cont` | **已发布**（2026-12-08，Hugging Face `Voltline/vimeml-zh-v2` 的 `20m/`，revision `f8c55208`）；r2 test：上文出现过的新词 24.7 → 31.2%，口语集 42.4%，公开集 54.4%（[报告](reports/zh-newword-reuse-confirmation-20261208/report.md)）；Mac：[结果](mac/mac-zh-v2-20m-rs-p05.md)。`colloq-c40` 2026-11-23 发布（revision `21ced6b7`，最后一版在 `e5296ee8`），r1 test 公开集 51.4%，口语集 42.3%（[报告](reports/zh-colloq-confirmation-20261123/report.md)），Mac：[交接与结果](mac/mac-zh-v2-20m-colloq.md) |
 | `vimeml-zh-v2-200m` | 桌面 | 约 200M | 12K | 12K 联合拼音预训练 `zh200m-12k-pinyin-pt`，用自己的分数重打分 | 开发集评测通过（[报告](reports/zh-200m-pinyin-eval-20261116/report.md)），桌面延迟 p50/p95 83/205 ms（CUDA Graph + FP16，[报告](reports/zh-desktop-latency-20261118/report.md)）；2026-11-23 test 确认通过：公开拼音 54.7%（`kd-cont` 49.1，c40 51.4），Standard 重排对 v1 净 +21（[报告](reports/zh-v2-200m-confirmation-20261123/report.md)）；**已发布** 2026-11-23，`Voltline/vimeml-zh-v2` 的 `200m/`（revision `0ec5fcb5`；FP32 推理包由 `scripts/zh/deployment/export_zh_desktop_bundle.py` 导出） |
 | `vimeml-zh-v2-800m` | 桌面 | 7.77 亿（arch2） | 12K | 联合拼音预训练，[arch2](training/training-zh-800m-arch2-plan.md) | 开发集上选定 arch2（[评测](reports/zh-800m-arch2-eval-20261123/report.md)）；2026-11-24 test 确认通过：公开拼音 63.3%（200M 54.7），Standard 重排 95.3%（[报告](reports/zh-v2-800m-confirmation-20261124/report.md)）；**已发布** 2026-11-24，`Voltline/vimeml-zh-v2` 的 `800m/`（revision `e5296ee8`） |
 
@@ -73,6 +73,7 @@ v2 三个模型都定版之后的最后一项（2026-11-19 加入），不属于
 ## 未决事项
 
 - ~~`vimeml-zh-v2-20m` 定版~~：`colloq-c40`，2026-11-23 test 确认通过，同日发布到 `Voltline/vimeml-zh-v2`。这个仓库按目录收录 v2 的全部模型；200M 同日确认后加入（revision `0ec5fcb5`）；800M 2026-11-24 确认后加入（revision `e5296ee8`）。口语后训练数据包含非商用的对话语料（MMChat、贴吧）和未声明许可的豆瓣语料，发布包在 `NOTICE.md` 中列明。
+- ~~`vimeml-zh-v2-20m` 更新~~：`rs-p05`（新词复用，在 `colloq-c40` 上续训 10,000 步，语料不变），2026-12-08 r2 test 确认通过并于同日发布，原地替换 `20m/`（revision `f8c55208`）；`colloq-c40` 保留在 revision `e5296ee8`。`RELEASE.json` 中 `source/` 的 `source_commit` 仍为 `efa9b17`（推理代码未变），20m 另记训练代码提交 `1b8b948`。
 - ~~200M 用联合预训练还是后训练~~：2026-11-16 定为联合预训练，用自己的分数重打分（见[评测报告](reports/zh-200m-pinyin-eval-20261116/report.md)）。
 - 800M 拼音能力的来源，在 200M 评估之后、开训之前确定。
 - ~~默认束宽~~：2026-11-19 定为 16（显著好于 12，其余扫描不再跑）。

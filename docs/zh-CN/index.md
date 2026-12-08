@@ -18,7 +18,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
-| [vimeml-zh-v2 发布范围](zh/release-zh-v2-plan.md) | `vimeml-zh-v2-20m`（手机，2026-11-23 已发布）、`vimeml-zh-v2-200m`、`vimeml-zh-v2-800m`（桌面），都用 12K、都能拼音生成；200M 六臂与 20M 联合预训练只作研发记录；发布门槛；数据合规只针对 20M |
+| [vimeml-zh-v2 发布范围](zh/release-zh-v2-plan.md) | `vimeml-zh-v2-20m`（手机，2026-11-23 已发布，2026-12-08 更新为 `rs-p05`，revision `f8c55208`）、`vimeml-zh-v2-200m`、`vimeml-zh-v2-800m`（桌面），都用 12K、都能拼音生成；200M 六臂与 20M 联合预训练只作研发记录；发布门槛；数据合规只针对 20M |
 | [vimeml-ja-v6 发布范围](ja/release-ja-v6-plan.md) | `vimeml-ja-v6-20m`（手机，2026-11-28 test 确认通过，Mac / Vime 交接）、`vimeml-ja-v6-200m`（桌面，待 test 确认和桌面延迟测试），都用 12K、都能假名生成；没有 800M；编号接续 V5；发布门槛 |
 | [vimeml-tiny-zh-v1语料](zh/data-zh-v1.md) | 已冻结为 export-r1（2026-11-10）：FineWeb2 cmn_Hani 21 分片与 LCCC，繁转简、规则过滤、垃圾站剔除、95.5 万条人工审核队列 |
 | [中文 tokenizer 词表对比](zh/reports/zh-v1-20261106/tokenizer-vocab.md) | 只训 tokenizer：8K–32K 与覆盖率 0.9995/0.9999；20M 只实验 8K 和 12K，200M 再开 16K–32K |
@@ -36,7 +36,7 @@
 | [vimeml-tiny-zh-v1 blind 确认与对照基线](zh/reports/zh-v1-20261111/blind-and-baselines.md) | blind 全拼 Top-1 93.8%（Rime 72.3%），确认通过；胜过 Qwen2.5-0.5B（91.8%）、Qwen3-0.6B（89.2%）、雾凇 + 万象（82.2%）、朙月（68.9%） |
 | [vimeml-zh-v2 test 确认计划](zh/benchmarks/confirmation-zh-v2-plan.md) | 预注册：v2-20m（`kd-cont`）在公开拼音 test 上对比线上逻辑（Rime 16 句 + v1 重排），带全拼和 Standard 守卫；v2-200m 对比 v2-20m；各运行一次。v2-20m 2026-11-20 通过（[报告](zh/reports/zh-v2-confirmation-20261120/report.md)）；之后 `colloq-c40` 替换 `kd-cont` 成为 v2-20m；v2-200m 2026-11-23 通过：49.1 → 54.7（+343/−150，p 5e-5），Standard 对 v1 净 +21（p 0.002）（[报告](zh/reports/zh-v2-200m-confirmation-20261123/report.md)）；v2-800m（补登）2026-11-24 通过：对 v2-200m 54.7 → 63.3（+429/−134，p 5e-5），Standard 对 v1 净 +22（p 0.002）（[报告](zh/reports/zh-v2-800m-confirmation-20261124/report.md)） |
 | [口语候选 test 确认计划](zh/benchmarks/confirmation-zh-colloq-plan.md) / [结果](zh/reports/zh-colloq-confirmation-20261123/report.md) | 预注册：colloq-c40 在口语拼音 test 上对比 `kd-cont`，带公开拼音（第二次使用）、全拼和 Standard 守卫。2026-11-23 通过：口语 39.0 → 42.3（+217/−69，p 5e-5），公开 49.1 → 51.4；c40 成为 v2-20m |
-| [rs-p05 test 确认计划](zh/benchmarks/confirmation-zh-newword-reuse-plan.md) / [结果](zh/reports/zh-newword-reuse-confirmation-20261208/report.md) | 2026-12-08 在构建 r2 test 之前预注册：`colloq-c40` → `rs-p05`（新词复用）；H1 为新词集 test 版 B 子集重排 Top-1，守门为 r2 口语 test、r2 公开拼音 test、新词集 test 版 o 子集。2026-12-08 通过：新词 B 24.7 → 31.2（+6.4，+74/−14，p = 5e-05），三项守门全过（口语 r2 +0.5、公开 r2 +0.3、原句 o +0.7）；`rs-p05` 确认成为 `vimeml-zh-v2-20m` |
+| [rs-p05 test 确认计划](zh/benchmarks/confirmation-zh-newword-reuse-plan.md) / [结果](zh/reports/zh-newword-reuse-confirmation-20261208/report.md) | 2026-12-08 在构建 r2 test 之前预注册：`colloq-c40` → `rs-p05`（新词复用）；H1 为新词集 test 版 B 子集重排 Top-1，守门为 r2 口语 test、r2 公开拼音 test、新词集 test 版 o 子集。2026-12-08 通过：新词 B 24.7 → 31.2（+6.4，+74/−14，p = 5e-05），三项守门全过（口语 r2 +0.5、公开 r2 +0.3、原句 o +0.7）；`rs-p05` 确认成为 `vimeml-zh-v2-20m`，2026-12-08 发布到 Hugging Face（revision `f8c55208`） |
 
 ### 20M 路线：v1 到 v2-20m
 
@@ -103,7 +103,7 @@ Mac 任务说明（交给 macOS 会话的任务书，上面每份报告对应其
 | [zh-v1 神经引擎探针](zh/mac/mac-zh-v1-ane-probe.md) | 第 0 步：ANE 是否值得作为 20M 模型的部署路径 |
 | [vimeml-zh-v2-20m](zh/mac/mac-zh-v2-20m.md) | `kd-cont` 的 Core ML 构建与 Vime task mode 接入 |
 | [vimeml-zh-v2-20m colloq-c40](zh/mac/mac-zh-v2-20m-colloq.md) | 换 c40 权重重建并在 Vime 替换；含 2026-11-23 Mac 结果与搜索门槛偏离（122/125） |
-| [vimeml-zh-v2-20m 候选 rs-p05](zh/mac/mac-zh-v2-20m-rs-p05.md) | 新词复用胜出臂，test 确认前先做 Mac Core ML 构建与对齐（2026-12-08）：对齐最大 3.8e-5，搜索显示 top 1 124/125（门槛 123），延迟与 c40 相同；Vime 分支接入测试通过（fixture 123/125，13 Pro 与 16 Pro Max 与 c40 一致，代码零改动），test 确认通过后再合入 |
+| [vimeml-zh-v2-20m 候选 rs-p05](zh/mac/mac-zh-v2-20m-rs-p05.md) | 新词复用胜出臂，test 确认前先做 Mac Core ML 构建与对齐（2026-12-08）：对齐最大 3.8e-5，搜索显示 top 1 124/125（门槛 123），延迟与 c40 相同；Vime 分支接入测试通过（fixture 123/125，13 Pro 与 16 Pro Max 与 c40 一致，代码零改动），test 确认通过后再合入；确认已通过，2026-12-08 发布 |
 | [loop20m Core ML 与真机对照](zh/mac/mac-zh-loop20m.md) | 对 5 个代表性 20M Arch2 / Loop 模型（`a0`、`a1`、`a2`、`a4`、`a7`）执行 Core ML 转换、对齐与双 iPhone 筛优 |
 
 ## 日文线
