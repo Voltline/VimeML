@@ -11,7 +11,7 @@ self rescoring) change.
             lambda 1.6; the 125 cases (keys, contexts) of the v1 fixture zh-generation-v1-lm-r2
   package   ZIP of bundle, FP32 fixtures, generation fixture and reading dictionary, with SHA256SUMS
 
-usage: python -X utf8 scripts/zh/deployment/prepare_zh_v2_20m.py <stage> [--model kd-cont|colloq-c40|rs-p05] [--output ZIP]
+usage: python -X utf8 scripts/zh/deployment/prepare_zh_v2_20m.py <stage> [--model kd-cont|colloq-c40|rs-p05|inc-kl-r2] [--output ZIP]
 --model selects the checkpoint and its own output directories (kd-cont, the default, keeps the original paths).
 """
 import argparse
@@ -59,6 +59,14 @@ MODELS = {
         "ARM": "pinyin-rs-p05",
         "PHASE": "v2-20m rs-p05 (new-word reuse candidate after colloq-c40): same task mode with self "
                  "rescoring, same cases"},
+    "inc-kl-r2": {
+        "MODEL_DIR": "artifacts/models/tiny-zh13-12k-pinyin-inc-kl-r2",
+        "CHECKPOINT_SHA256": "9d7433408dd0356d18ab7e3fbbe860f6c86ae4811b9c41acd63476dec164ba54",
+        "REFERENCE": "outputs/deployment/vimeml-zh-v2-20m-inc-kl-r2-fp32-input",
+        "BUNDLE": f"artifacts/releases/{RELEASE}-inc-kl-r2/inference",
+        "FIXTURE": "outputs/vime-fixtures/zh-generation-v2-20m-inc-kl-r2-task-r1",
+        "ARM": "pinyin-inc-kl-r2",
+        "PHASE": "v2-20m inc-kl-r2 (incremental keystroke stability after rs-p05): task mode + consensus sliding [CTX]"},
 }
 
 

@@ -1,0 +1,117 @@
+"""Lightweight pure-Python unit tests for incremental decoding and confirmation decision logic."""
+import sys
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from vimeml.benchmarks import zh_inc_kl_r2_confirm as C  # noqa: E402
+from vimeml.deployment import zh_inc_search as Z  # noqa: E402
+
+
+class TestZhIncSearch(unittest.TestCase):
+    def test_min_syllable_cuts_prefers_full_syllables(self):
+        syls = {"wo", "men", "wom", "en", "zh", "ni", "hao", "shi", "jie"}
+        inits = {"w", "m", "n", "h", "s", "j", "zh"}
+        self.assertEqual(Z.min_syllable_cuts("women", syls, inits), [2, 5])
+        self.assertEqual(Z.min_syllable_cuts("ni'hao", syls, inits), [2, 6])
+        self.assertEqual(Z.min_syllable_cuts("nihsj", syls, inits), [2, 3, 4, 5])
+
+    def test_align_chars_to_keys_handles_apostrophe(self):
+        cmap = {"你": {"ni", "n"}, "好": {"hao", "h"}, "啊": {"a"}}
+        self.assertEqual(Z.align_chars_to_keys("nihao", "你好", cmap), [2, 5])
+        self.assertEqual(Z.align_chars_to_keys("ni'hao", "你好", cmap), None)
+        self.assertEqual(Z.align_chars_to_keys("n'a", "你啊", cmap), [1, 3])
+        self.assertEqual(Z.align_chars_to_keys("n'h", "你好", cmap), None)
+        self.assertEqual(Z.align_chars_to_keys("ni'a", "你啊", cmap), [2, 4])
+        self.assertEqual(Z.align_chars_to_keys("nh", "你好", cmap), [1, 2])
+
+    def test_trajectory_metrics(self):
+        m = Z.trajectory_metrics("今天天气", ["今", "今天", "惊天", "今天", "今天天", "今天天气"])
+        self.assertEqual(m["final_hit"], 1)
+        self.assertEqual(m["transitions"], 5)
+        self.assertEqual(m["flips_c1"], 2)  # 今天->惊天, 惊天->今天
+        self.assertEqual(m["aba"], 1)       # 今 -> 惊 -> 今
+
+    def test_snapshot_stack_decoder_rollback(self):
+        class FakeInner:
+            def __init__(self):
+                self.committed_text = ""
+                self.committed_key_pos = 0
+                self.ctx_kv_ready = False
+                self.prev_top1 = ""
+                self.prev_tail_paths = []
+
+            def step(self, keys):
+                self.ctx_kv_ready = True
+                if len(keys) >= 5 and self.committed_key_pos == 0:
+                    self.committed_text = "我们"
+                    self.committed_key_pos = 4
+                self.prev_top1 = self.committed_text + f"[{keys[self.committed_key_pos:]}]"
+                self.prev_tail_paths = [(len(keys),)]
+                return self.prev_top1, {"decode_rows": 1}
+
+        dec = Z.SnapshotStackDecoder(FakeInner())
+        p1, _ = dec.step_to("wom")
+        p2, _ = dec.step_to("women")
+        p3, _ = dec.step_to("womenq")
+        self.assertEqual(dec.inner.committed_text, "我们")
+        self.assertEqual(p3, "我们[nq]")
+        # Backspace across commit boundary back to "wom"
+        p_back, _ = dec.step_to("wom")
+        self.assertEqual(p_back, p1)
+        self.assertEqual(dec.inner.committed_text, "")
+        self.assertEqual(dec.inner.committed_key_pos, 0)
+        # Re-type forward identically
+        p_re, _ = dec.step_to("women")
+        self.assertEqual(p_re, p2)
+
+    def test_named_policies(self):
+        p = Z.named_policy("inc_kl_r2_cons_s7")
+        self.assertEqual(p.end_mode, "cont_or_eos")
+        self.assertEqual(p.max_active_syls, 7)
+        self.assertEqual(p.min_lookahead_syls, 3)
+        self.assertFalse(p.allow_forced_commit)
+        self.assertAlmostEqual(p.cont_bias, -0.6)
+        self.assertAlmostEqual(p.hysteresis_eta, 0.6)
+
+
+class TestZhIncConfirmationLogic(unittest.TestCase):
+    def test_online_pairing_and_decision(self):
+        base = [
+            {"idx": 0, "id": "s1", "kind": "full", "input": "a", "final_hit": 1, "transitions": 4, "flips_c1": 2},
+            {"idx": 1, "id": "s2", "kind": "mixed", "input": "b", "final_hit": 0, "transitions": 4, "flips_c1": 3},
+        ]
+        cand = [
+            {"idx": 0, "id": "s1", "kind": "full", "input": "a", "final_hit": 1, "transitions": 4, "flips_c1": 1},
+            {"idx": 1, "id": "s2", "kind": "mixed", "input": "b", "final_hit": 1, "transitions": 4, "flips_c1": 1},
+        ]
+        flips = C.online_flips_paired(base, cand, include_cluster_ids=True)
+        self.assertEqual(flips["net_flips"], -3)
+        self.assertEqual(flips["improved_cluster_ids"], ["s1", "s2"])
+        self.assertEqual(flips["worsened_cluster_ids"], [])
+        top1 = C.online_top1_paired(base, cand)
+        self.assertEqual(top1["net"], 1)
+
+        ok_flips = {"net_flips": -100, "p": 0.001}
+        ok_top = {"diff": 0.1, "p": 0.5}
+        gain_top = {"diff": 5.0, "p": 0.001}
+        ok_std = {"top1": {"net": 1, "exact_mcnemar_p": 0.9}}
+        dec = C.decide(ok_flips, ok_top, ok_top, ok_top, ok_top, gain_top, ok_top, ok_std, ok_std)
+        self.assertTrue(dec["passed"])
+
+        bad_std = {"top1": {"net": -20, "exact_mcnemar_p": 0.01}}
+        dec_fail = C.decide(ok_flips, ok_top, ok_top, ok_top, ok_top, gain_top, ok_top, bad_std, ok_std)
+        self.assertFalse(dec_fail["passed"])
+        self.assertFalse(dec_fail["g6_standard_blind_no_drop_vs_v1"])
+
+    def test_online_pairing_rejects_mismatch(self):
+        base = [{"idx": 0, "id": "s1", "kind": "full", "input": "a", "final_hit": 1, "transitions": 2, "flips_c1": 0}]
+        cand = [{"idx": 0, "id": "s2", "kind": "full", "input": "a", "final_hit": 1, "transitions": 2, "flips_c1": 0}]
+        with self.assertRaises(ValueError):
+            C.online_flips_paired(base, cand)
+
+
+if __name__ == "__main__":
+    unittest.main()

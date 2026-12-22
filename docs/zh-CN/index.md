@@ -37,6 +37,7 @@
 | [vimeml-zh-v2 test 确认计划](zh/benchmarks/confirmation-zh-v2-plan.md) | 预注册：v2-20m（`kd-cont`）在公开拼音 test 上对比线上逻辑（Rime 16 句 + v1 重排），带全拼和 Standard 守卫；v2-200m 对比 v2-20m；各运行一次。v2-20m 2026-11-20 通过（[报告](zh/reports/zh-v2-confirmation-20261120/report.md)）；之后 `colloq-c40` 替换 `kd-cont` 成为 v2-20m；v2-200m 2026-11-23 通过：49.1 → 54.7（+343/−150，p 5e-5），Standard 对 v1 净 +21（p 0.002）（[报告](zh/reports/zh-v2-200m-confirmation-20261123/report.md)）；v2-800m（补登）2026-11-24 通过：对 v2-200m 54.7 → 63.3（+429/−134，p 5e-5），Standard 对 v1 净 +22（p 0.002）（[报告](zh/reports/zh-v2-800m-confirmation-20261124/report.md)） |
 | [口语候选 test 确认计划](zh/benchmarks/confirmation-zh-colloq-plan.md) / [结果](zh/reports/zh-colloq-confirmation-20261123/report.md) | 预注册：colloq-c40 在口语拼音 test 上对比 `kd-cont`，带公开拼音（第二次使用）、全拼和 Standard 守卫。2026-11-23 通过：口语 39.0 → 42.3（+217/−69，p 5e-5），公开 49.1 → 51.4；c40 成为 v2-20m |
 | [rs-p05 test 确认计划](zh/benchmarks/confirmation-zh-newword-reuse-plan.md) / [结果](zh/reports/zh-newword-reuse-confirmation-20261208/report.md) | 2026-12-08 在构建 r2 test 之前预注册：`colloq-c40` → `rs-p05`（新词复用）；H1 为新词集 test 版 B 子集重排 Top-1，守门为 r2 口语 test、r2 公开拼音 test、新词集 test 版 o 子集。2026-12-08 通过：新词 B 24.7 → 31.2（+6.4，+74/−14，p = 5e-05），三项守门全过（口语 r2 +0.5、公开 r2 +0.3、原句 o +0.7）；`rs-p05` 确认成为 `vimeml-zh-v2-20m`，2026-12-08 发布到 Hugging Face（revision `f8c55208`） |
+| [inc-kl-r2 test 与 Standard blind 确认计划](zh/benchmarks/confirmation-zh-inc-kl-r2-plan.md) | 2026-12-22 打开 test/blind 前预注册：`r2` test 第二次打开（基线 `rs-p05`）及 `ime-standard-zh-v1-r1` blind；H1 为 `colloq-r2` test 在线 `cons_s7` `Flip ≥1c` 下降，守门 1–6 覆盖在线 Top-1、全量 `colloq-r2`/`public-r2`/新词 `B`（含高于 `c40`）与 `o` 及 Standard blind |
 
 ### 20M 路线：v1 到 v2-20m
 
@@ -60,6 +61,7 @@
 | [词库提示增强计划](zh/training/training-zh-lexicon-plan.md) | 2026-12-07 起草，训练前提交（衔接新词计划第 5.5 节）：不改 12K 词表与模型结构，按键匹配用户词库至多 6 词，以 `\x1e...\x1e` 置于上下文前缀让 Task 与 LM 双头可见；混训 `slot_hit` / `real_hit` / 纯同音干扰拒抄 `noise_only`（`ce_only`）；`lex-p15` / `lex-p25`（对比 `nw-ctrl`）及 `-s2`，主指标为千词混测 `newword-userdb` 下新词集 A+B 重排 Top-1，守门为空提示原句/口语/公开集、集群同音干扰词库及本地 `vime_sim`。结果：有提示主指标 A+B 达 `28.5%` / `29.7%`（`+13.9` / `+15.1`，新词命中 `+40.9` / `+42.2`，`p = 5e-05`），但同音干扰守门 4a 两臂均下降超 0.5 点未通过（`colloq-noise` −8.0 / −8.2 点，新词 `o` −4.9 / −4.9 点），计划结束 |
 | [新词复用增强计划](zh/training/training-zh-newword-reuse-plan.md) | 2026-12-07 起草，训练前提交（新词槽位计划的后续：其收益集中在上文复用，守门未过）：槽位模式加 `reuse = true`，只在新词首次出现之后计 loss（拼音样本目标为非首次出现且上文含首次出现，纯文本窗口 `first` 跳过首次出现），段内复用加同类伙伴句复用，只用 `PER` / `LOC` / `ORG`；`rs-p05` / `rs-p10` 对比 `nw-ctrl`，胜出臂加第二个 seed；主指标为新词集 B 子集重排 Top-1，守门 1–4 与新词计划相同。结果：`rs-p05` 与 `rs-p05-s2` 主指标 B 分别达 `30.7%` / `31.1%`（`+6.0` / `+6.4`，新词命中 `+15.7` / `+18.4`，`p = 5e-05`）且守门 1–3 全过（`rs-p10` 守门 1 −0.6 点未过）；本地 Vime 复刻干扰词库守门 4 通过（+0.11 / −0.18 点，2026-12-08）；2026-12-08 r2 test 确认通过（[报告](zh/reports/zh-newword-reuse-confirmation-20261208/report.md)） |
 | [长上下文与近期词记忆计划](zh/training/training-zh-context-memory-plan.md) | 2026-12-08 起草（研究计划，各阶段开训前预注册）：保持 128 token 窗口；Phase 0 测量（Vime 上下文来源与超长处理、5.5 干扰匹配占比、Mac 前缀延迟）；Phase 1 让 Vime 传超过 64 字的上下文，用距离分桶复用集比较 `rs-p05` 在 64 / 96 / 150 字下的表现；Phase 2 用设备本地的近期低频词作为稳定的记忆提示头（`mode = "memory"`，从 `rs-p05` 续训 `mem-p10` / `mem-p20`），以无关记忆和空记忆守门 |
+| [增量稳定化与共识滑窗后训练计划](zh/training/training-zh-incremental-stability-plan.md) | 2026-12-21 起草：单分支音节共识滑窗解码（`CONT_ID = 37`、热启动束、滞回 `η = 0.6`、O(1) 退格快照栈）与自 `rs-p05` 的全量回放续训；`inc-kl-r2`（`r2-kl-w15-lr12`，4,000 步）保持开发集全部守门持平，并将 `colloq-v1` dev `Flip ≥1c` 降低 1.68–1.82 点 |
 
 ### 桌面模型：200M 与 800M
 
@@ -104,6 +106,7 @@ Mac 任务说明（交给 macOS 会话的任务书，上面每份报告对应其
 | [vimeml-zh-v2-20m](zh/mac/mac-zh-v2-20m.md) | `kd-cont` 的 Core ML 构建与 Vime task mode 接入 |
 | [vimeml-zh-v2-20m colloq-c40](zh/mac/mac-zh-v2-20m-colloq.md) | 换 c40 权重重建并在 Vime 替换；含 2026-11-23 Mac 结果与搜索门槛偏离（122/125） |
 | [vimeml-zh-v2-20m 候选 rs-p05](zh/mac/mac-zh-v2-20m-rs-p05.md) | 新词复用胜出臂，test 确认前先做 Mac Core ML 构建与对齐（2026-12-08）：对齐最大 3.8e-5，搜索显示 top 1 124/125（门槛 123），延迟与 c40 相同；Vime 分支接入测试通过（fixture 123/125，13 Pro 与 16 Pro Max 与 c40 一致，代码零改动），test 确认通过后再合入；确认已通过，2026-12-08 发布 |
+| [vimeml-zh-v2-20m 增量 `inc-kl-r2` Mac 与 iPhone 13 Pro](zh/mac/mac-zh-v2-20m-inc-kl-r2.md) | 2026-12-22：Core ML `kvbatch-v4` 对齐最大 `5.82e-05`，125 例搜索 `123/125`，Swift 增量一致率 `97.74%`，退格 `10/10`；iPhone 13 Pro 240 题：`>150 ms` 变化率 `25%–30% → 0.0%`，150 ms 冻结掉点 `+0/−0`，实用 Top-1 `49.2% → 51.2%`（`cons_s7_cb06`），13+ 音节 p95 `288.5 → 106–111 ms`，200 s `phys_footprint` 稳定于 `41.52 MiB` |
 | [loop20m Core ML 与真机对照](zh/mac/mac-zh-loop20m.md) | 对 5 个代表性 20M Arch2 / Loop 模型（`a0`、`a1`、`a2`、`a4`、`a7`）执行 Core ML 转换、对齐与双 iPhone 筛优 |
 
 ## 日文线
