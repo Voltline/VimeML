@@ -7,6 +7,8 @@
 
 # VimeML
 
+[![Models](https://img.shields.io/badge/%F0%9F%A4%97%20models-Voltline-FFD21E)](https://huggingface.co/Voltline) ![Languages](https://img.shields.io/badge/languages-%E4%B8%AD%E6%96%87%20%7C%20%E6%97%A5%E6%9C%AC%E8%AA%9E%20%7C%20English-2474F5) ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white) ![PyTorch](https://img.shields.io/badge/PyTorch-training%20%26%20desktop-EE4C2C?logo=pytorch&logoColor=white) ![Core ML](https://img.shields.io/badge/Core%20ML-INT8%20on%20iPhone-black?logo=apple&logoColor=white) [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-green)](LICENSE)
+
 </div>
 
 为 Vime 输入法训练的小型因果语言模型。
