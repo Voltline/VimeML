@@ -59,3 +59,7 @@ Paired tests are two-sided sentence-cluster sign-flip tests (20,000 permutations
 2. Preflight (without opening `test` or `blind`): verify `CONT_ID == 37`, `src/vimeml/deployment/zh_inc_search.py` reproduces `72/72` trajectories and `10/10` backspace cases, and regenerated `inc-kl-r2` dev runs match judged rows (`flips <= 0.5%`, `|ΔTop-1| <= 0.2 pt`).
 3. Write `outputs/benchmarks/zh-inc-kl-r2-confirmation/consumption.json`, open the r2 test splits and Standard blind once, and write `summary.json` and `descriptive.json` (aggregate numbers and cluster IDs only; no test/blind text or candidates).
 4. Run once; never rerun to alter outcomes.
+
+## Confirmation result (2026-12-22, `run-01` passed)
+
+Executed once at `55cebc0`, passing preflight, H1, and Guards 1–6 (`summary.json` SHA256 `8b8cd2da…3e50`): `colloq-r2` test online `cons_s7` `Flip ≥1c` dropped from `19,113` (`26.98%`) to `17,938` (`25.32%`, `net = −1,175`, `−1.66` pt, `p = 5.00e-05`), final Top-1 moved `39.19% → 39.94%` (`+0.74` pt, `p = 0.0504`), and all full-decode `r2` and `Standard blind` (`1,367/1,445 = 94.60%`) guards passed. Full tables and cluster IDs: [confirmation report](../reports/zh-inc-kl-r2-confirmation-20261222/report.md).

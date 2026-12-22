@@ -33,23 +33,25 @@
 
 | 模型 | 平台 | 状态 |
 | --- | --- | --- |
-| `vimeml-zh-v2-20m` | iPhone | 2026-11-23 发布（`colloq-c40`） |
+| `vimeml-zh-v2-20m` | iPhone | 2026-11-23 发布（`colloq-c40`），2026-12-08 更新（`rs-p05`），2026-12-22 确认（`inc-kl-r2` + `cons_s7_cb06`） |
 | `vimeml-zh-v2-200m` | 桌面 | 2026-11-23 发布（`200m/`；公开拼音 54.7%） |
 | `vimeml-zh-v2-800m` | 桌面 | 2026-11-24 发布（`800m/`；公开拼音 63.3%） |
 
 v2 都沿用 v1 的 12,288 词分词器。提示由光标前的文本（最多 64 字）和按键组成，按键可以是全拼、首字母或混合简拼。束搜索按键位分桶，每个位置保留 16 条，一个字只有在读音或声母与后续按键匹配时才能加入。前 10 句再由同一个模型在语言模型模式下重打分。
 
-**vimeml-zh-v2-20m** 从 v1 出发，依次经过拼音任务训练、200M 蒸馏和口语后训练（[训练过程与方法](https://huggingface.co/Voltline/vimeml-zh-v2)）。下表所有数字都来自按预注册计划只打开一次的 test，指标是显示的第一候选精确命中（Top-1）。
+**vimeml-zh-v2-20m** 从 v1 出发，依次经过拼音任务训练、200M 蒸馏、口语后训练（`colloq-c40`）、新词复用（`rs-p05`）与全量回放 KL 增量稳定化续训（`inc-kl-r2`，`CONT_ID = 37`）（[训练过程与方法](https://huggingface.co/Voltline/vimeml-zh-v2)）。2026-12-22 预注册确认结果（`r2` 第二次打开对 `rs-p05` 及 `Standard blind`；早期 `r1` test 数字见历史报告）：
 
-| 测试集 | 线上 v1 路径（Rime + v1 重排） | `kd-cont` | **v2-20m** |
-| --- | ---: | ---: | ---: |
-| `ime-pinyin-zh-v1-r1` test，3,436 个输入 | 31.0% | 49.1% | **51.4%** |
-| ……全拼 / 混合简拼 / 全首字母 | 81.6 / 23.7 / 9.2 | 82.6 / 47.4 / 22.2 | **84.4 / 49.8 / 24.7** |
-| `ime-pinyin-zh-colloq-v1-r1` test，4,560 个口语输入 | — | 39.0% | **42.3%** |
+| 测试集 | 基线 | `inc-kl-r2` | 说明 |
+| --- | ---: | ---: | --- |
+| `ime-pinyin-zh-colloq-v1-r2` test 在线 `cons_s7` `Flip ≥1c` | `26.98%`（`19,113`） | **`25.32%`（`17,938`）** | `−1,175`，`−1.66` pt，`p = 5.00e-05`（在线 Top-1 `39.19% → 39.94%`） |
+| `ime-pinyin-zh-colloq-v1-r2` test 全量自重打分 Top-1 | `42.36%`（`rs-p05`） | **`42.42%`** | `+0.06` pt，`p = 0.892` |
+| `ime-pinyin-zh-v1-r2` test 全量自重打分 Top-1 | `54.36%`（`rs-p05`） | **`54.30%`** | `−0.06` pt，`p = 0.934` |
+| `ime-pinyin-zh-newword-v1` test `B` 自重打分 Top-1 | `24.73%`（`c40`）/ `31.16%`（`rs-p05`） | **`30.73%`** | 对 `c40` `+6.00` pt（`p = 5.00e-05`），对 `rs-p05` `−0.43` pt（`p = 0.652`） |
+| `ime-standard-zh-v1-r1` blind 全拼重排 | `93.77%`（`zh-v1`）/ `94.33%`（`rs-p05`） | **`94.60%`（`1,367/1,445`）** | 对 `zh-v1` `+24/−12`（`p = 0.0652`），对 `rs-p05` `+5/−1`（`p = 0.219`） |
 
-Standard blind 全拼 Rime 候选重排：v2-20m 94.3%，v1 93.8%（净 +7，p 0.31）。报告：[v2-20m 确认](docs/zh-CN/zh/reports/zh-v2-confirmation-20261120/report.md)、[口语确认](docs/zh-CN/zh/reports/zh-colloq-confirmation-20261123/report.md)、[发布范围](docs/zh-CN/zh/release-zh-v2-plan.md)。
+报告：[v2-20m 确认](docs/zh-CN/zh/reports/zh-v2-confirmation-20261120/report.md)、[口语确认](docs/zh-CN/zh/reports/zh-colloq-confirmation-20261123/report.md)、[新词复用确认](docs/zh-CN/zh/reports/zh-newword-reuse-confirmation-20261208/report.md)、[增量稳定化确认](docs/zh-CN/zh/reports/zh-inc-kl-r2-confirmation-20261222/report.md)、[发布范围](docs/zh-CN/zh/release-zh-v2-plan.md)。
 
-手机上 v2-20m 是一个批量 KV 的 Core ML INT8 包（23.3 MB）。Vime 默认用它做 Rime 重排和联想；整句生成放在开发开关后面，等逐键生成在旧机型上够快再打开。用同形状、同格式的 `kd-cont` 实测：Rime 重排 p50 在 iPhone 13 Pro 上 4.1 ms、iPhone 16 Pro Max 上 3.0 ms；一次性整句生成 91 ms 和 59 ms（[iPhone 报告](docs/zh/reports/mac-20261121/zh-v2-20m.md)（英文）、[c40 Mac 结果](docs/zh/mac/mac-zh-v2-20m-colloq.md)（英文））。
+手机上 v2-20m（`inc-kl-r2`）是一个批量 KV v4 的 Core ML INT8 包（`23,271,109` 字节，`.mlmodelc` `22 MB`），配合单分支音节共识滑窗（默认 `cons_s7_cb06`，`cont_id = 37`）。Mac 对齐 `max_abs = 5.82e-05`（125 例 fixture `123/125`，Swift 逐键增量一致率 `97.74%`，退格 `10/10`）。iPhone 13 Pro（240 题配对，`zh.pauseDelayMs = 0`）上 `>150 ms` 列表变化率从 `14.6%`（简拼 `25.0%`）降至 **`0.0%`**，150 ms 冻结实用口径 Top-1 `49.2% → 51.2%`，`13+` 音节 `p95` 从 `288.5 ms` 封顶至 `106–111 ms`，200 秒连续打字 `phys_footprint` 峰值 `41.52 MiB`（[inc-kl-r2 Mac 与 13 Pro 报告](docs/zh-CN/zh/mac/mac-zh-v2-20m-inc-kl-r2.md)）。
 
 桌面模型用 PyTorch 运行。笔记本 GPU 上用 CUDA graph + FP16，200M 每个输入（含搜索和重打分）p50/p95 为 83/205 ms（[桌面延迟](docs/zh/reports/zh-desktop-latency-20261118/report.md)（英文））。它在公开拼音 test 上为 54.7%（全拼 86.5%），Standard 重排 95.2%，v1 为 93.8%（[200M 确认](docs/zh-CN/zh/reports/zh-v2-200m-confirmation-20261123/report.md)）。800M（第二版架构，开发集上取代第一版：[arch2 评测](docs/zh-CN/zh/reports/zh-800m-arch2-eval-20261123/report.md)）在同一 test 上为 63.3%（全拼 88.7%），比 200M 高 8.6 个点，Standard 重排 95.3%（[800M 确认](docs/zh-CN/zh/reports/zh-v2-800m-confirmation-20261124/report.md)）。
 

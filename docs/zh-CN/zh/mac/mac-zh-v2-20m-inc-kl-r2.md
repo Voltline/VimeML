@@ -102,3 +102,7 @@ Mac 同会话延迟（`p50`，ms）：
 | Round 3 | 66.8 s | 944 | 70.9 ms | 96.3 ms | 102.5 ms | 41.52 / 36.34 MiB |
 
 `p50` 漂移 `+0.5 ms`、`p95` 漂移 `+0.8 ms`，单模型峰值稳定于 `41.52 MiB`。
+
+## 4. 预注册 test 与 Standard blind 确认（2026-12-22 通过）
+
+`inc-kl-r2` + `cons_s7_cb06`（`cont_id = 37`）已完成预注册一次性确认并全部通过（H1 `Flip ≥1c` `−1,175`，`−1.66` pt，`p = 5.00e-05`；守门 1–6 全过），获准替换 `rs-p05` 正式接入 Vime 并更新 `Voltline/vimeml-zh-v2` 的 `20m/`。详见[确认报告](../reports/zh-inc-kl-r2-confirmation-20261222/report.md)。

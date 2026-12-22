@@ -102,3 +102,7 @@ Latency caps flat beyond 6–7 syllables. **`cons_s7_cb06`** is the recommended 
 | Round 3 | 66.8 s | 944 | 70.9 ms | 96.3 ms | 102.5 ms | 41.52 / 36.34 MiB |
 
 Drift is `+0.5 ms` (`p50`) / `+0.8 ms` (`p95`), with single-model peak memory steady at `41.52 MiB`.
+
+## 4. Preregistered test and Standard blind confirmation (2026-12-22 passed)
+
+`inc-kl-r2` + `cons_s7_cb06` (`cont_id = 37`) passed the single-use preregistered confirmation (H1 `Flip ≥1c` `−1,175`, `−1.66` pt, `p = 5.00e-05`; Guards 1–6 all passed), cleared to replace `rs-p05` in Vime and update `Voltline/vimeml-zh-v2` `20m/`. Details: [confirmation report](../reports/zh-inc-kl-r2-confirmation-20261222/report.md).

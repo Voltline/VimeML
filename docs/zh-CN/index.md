@@ -4,9 +4,9 @@
 
 **目录布局**：每条语言线的文档、脚本和配置各放在自己的目录下：中文是 `docs/zh/`、`scripts/zh/`、`configs/zh/`，日文是 `docs/ja/`、`scripts/ja/`、`configs/ja/`，三语研发线文档放在 `docs/multi/`（中文镜像在 `docs/zh-CN/multi/`）。共用工具（审核流水线、GPU 队列、Mac 环境配置）放在 `scripts/common/`；`src/` 下的 `vimeml` 包两条线共用。每条线内部的文档再分为 `training/`（计划与训练记录）、`benchmarks/`、`reports/<批次>/`、`mac/`（Mac 任务说明）和 `reference/`。已被取代的脚本、配置和文档在 2026-11-24 删除，指向它们的链接改为提交 `5263e659` 的固定链接。
 
-**当前状态（2026-12-08）**
+**当前状态（2026-12-22）**
 
-- **中文**：`vimeml-zh-v2-20m`（`colloq-c40`）已发布在 [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2)：test 精确 Top-1 公开拼音 51.4%、口语拼音 42.3%，线上 v1 路径为 31.0%。Vime 默认用它做重排和联想，整句生成放在开发开关后面；vimeml-tiny-zh-v1 仍在 Hugging Face 上发布，但 Vime 不再用它回退。
+- **中文**：`vimeml-zh-v2-20m`（`inc-kl-r2` + 共识滑窗 `cons_s7_cb06`，`cont_id = 37`）已于 2026-12-22 通过预注册确认（[报告](zh/reports/zh-inc-kl-r2-confirmation-20261222/report.md)）及 Mac / iPhone 13 Pro 验证（[报告](zh/mac/mac-zh-v2-20m-inc-kl-r2.md)），取代 `rs-p05`（`Voltline/vimeml-zh-v2` revision `f8c55208`）：`colloq-r2` 在线 `Flip ≥1c` `26.98% → 25.32%`（`−1,175`，`p = 5.00e-05`），全量 `colloq-r2` `42.42%` / `public-r2` `54.30%` / 新词 `B` `30.73%`（对 `c40` `+6.00` pt）/ `Standard blind` `94.60%`（`1,367/1,445`），iPhone 13 Pro `>150 ms` 变化率 `0.0%`。vimeml-tiny-zh-v1 仍在 Hugging Face 上发布，但 Vime 不再用它回退。
   - `vimeml-zh-v2-200m`（桌面）2026-11-23 test 确认通过：公开拼音 54.7%，Standard 重排 95.2%；同日发布到 v2 仓库的 `200m/`。
   - `vimeml-zh-v2-800m`（桌面）：第二版架构（arch2）在开发集上取代第一版（重打分 Top-1 65.9% 对 65.3%，Standard 持平，联想 Top-3 0.360 对 0.339）。2026-11-24 test 确认通过：63.3%，200M 为 54.7%（p 5e-5），全拼 88.7%，Standard 重排 95.3%（[报告](zh/reports/zh-v2-800m-confirmation-20261124/report.md)）；同日发布到 v2 仓库的 `800m/`。
 - **日文**：`vimeml-ja-v6-20m`（`colloq-c40`）已发布在 [Voltline/vimeml-ja-v6](https://huggingface.co/Voltline/vimeml-ja-v6)，在 Vime 中替换 V4.2，没有回退模型；`vimeml-ja-v6-200m` 是桌面模型。上一部署版本是 V4.2 第 20 轮 / INT8 block32，它替换了 V2.1 extend5 step40000，V1 保留作基线。V4.4 测出 seed 噪声带；V4.5 蒸馏已撤下。日文线按[假名 → 文字生成路线](ja/training/training-ja-gen-plan.md)恢复：一个 20M 模型同时生成、重排和预测，Vime 把它的候选与 AzooKey 的合并。总体取舍见[V2系列总结](ja/reports/v2-summary.md)。
@@ -18,7 +18,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
-| [vimeml-zh-v2 发布范围](zh/release-zh-v2-plan.md) | `vimeml-zh-v2-20m`（手机，2026-11-23 已发布，2026-12-08 更新为 `rs-p05`，revision `f8c55208`）、`vimeml-zh-v2-200m`、`vimeml-zh-v2-800m`（桌面），都用 12K、都能拼音生成；200M 六臂与 20M 联合预训练只作研发记录；发布门槛；数据合规只针对 20M |
+| [vimeml-zh-v2 发布范围](zh/release-zh-v2-plan.md) | `vimeml-zh-v2-20m`（手机，2026-11-23 发布，2026-12-08 更新为 `rs-p05`，2026-12-22 确认 `inc-kl-r2`）、`vimeml-zh-v2-200m`、`vimeml-zh-v2-800m`（桌面），都用 12K、都能拼音生成；200M 六臂与 20M 联合预训练只作研发记录；发布门槛；数据合规只针对 20M |
 | [vimeml-ja-v6 发布范围](ja/release-ja-v6-plan.md) | `vimeml-ja-v6-20m`（手机，2026-11-28 test 确认通过，Mac / Vime 交接）、`vimeml-ja-v6-200m`（桌面，待 test 确认和桌面延迟测试），都用 12K、都能假名生成；没有 800M；编号接续 V5；发布门槛 |
 | [vimeml-tiny-zh-v1语料](zh/data-zh-v1.md) | 已冻结为 export-r1（2026-11-10）：FineWeb2 cmn_Hani 21 分片与 LCCC，繁转简、规则过滤、垃圾站剔除、95.5 万条人工审核队列 |
 | [中文 tokenizer 词表对比](zh/reports/zh-v1-20261106/tokenizer-vocab.md) | 只训 tokenizer：8K–32K 与覆盖率 0.9995/0.9999；20M 只实验 8K 和 12K，200M 再开 16K–32K |
@@ -37,7 +37,7 @@
 | [vimeml-zh-v2 test 确认计划](zh/benchmarks/confirmation-zh-v2-plan.md) | 预注册：v2-20m（`kd-cont`）在公开拼音 test 上对比线上逻辑（Rime 16 句 + v1 重排），带全拼和 Standard 守卫；v2-200m 对比 v2-20m；各运行一次。v2-20m 2026-11-20 通过（[报告](zh/reports/zh-v2-confirmation-20261120/report.md)）；之后 `colloq-c40` 替换 `kd-cont` 成为 v2-20m；v2-200m 2026-11-23 通过：49.1 → 54.7（+343/−150，p 5e-5），Standard 对 v1 净 +21（p 0.002）（[报告](zh/reports/zh-v2-200m-confirmation-20261123/report.md)）；v2-800m（补登）2026-11-24 通过：对 v2-200m 54.7 → 63.3（+429/−134，p 5e-5），Standard 对 v1 净 +22（p 0.002）（[报告](zh/reports/zh-v2-800m-confirmation-20261124/report.md)） |
 | [口语候选 test 确认计划](zh/benchmarks/confirmation-zh-colloq-plan.md) / [结果](zh/reports/zh-colloq-confirmation-20261123/report.md) | 预注册：colloq-c40 在口语拼音 test 上对比 `kd-cont`，带公开拼音（第二次使用）、全拼和 Standard 守卫。2026-11-23 通过：口语 39.0 → 42.3（+217/−69，p 5e-5），公开 49.1 → 51.4；c40 成为 v2-20m |
 | [rs-p05 test 确认计划](zh/benchmarks/confirmation-zh-newword-reuse-plan.md) / [结果](zh/reports/zh-newword-reuse-confirmation-20261208/report.md) | 2026-12-08 在构建 r2 test 之前预注册：`colloq-c40` → `rs-p05`（新词复用）；H1 为新词集 test 版 B 子集重排 Top-1，守门为 r2 口语 test、r2 公开拼音 test、新词集 test 版 o 子集。2026-12-08 通过：新词 B 24.7 → 31.2（+6.4，+74/−14，p = 5e-05），三项守门全过（口语 r2 +0.5、公开 r2 +0.3、原句 o +0.7）；`rs-p05` 确认成为 `vimeml-zh-v2-20m`，2026-12-08 发布到 Hugging Face（revision `f8c55208`） |
-| [inc-kl-r2 test 与 Standard blind 确认计划](zh/benchmarks/confirmation-zh-inc-kl-r2-plan.md) | 2026-12-22 打开 test/blind 前预注册：`r2` test 第二次打开（基线 `rs-p05`）及 `ime-standard-zh-v1-r1` blind；H1 为 `colloq-r2` test 在线 `cons_s7` `Flip ≥1c` 下降，守门 1–6 覆盖在线 Top-1、全量 `colloq-r2`/`public-r2`/新词 `B`（含高于 `c40`）与 `o` 及 Standard blind |
+| [inc-kl-r2 test 与 Standard blind 确认计划](zh/benchmarks/confirmation-zh-inc-kl-r2-plan.md) / [结果](zh/reports/zh-inc-kl-r2-confirmation-20261222/report.md) | 2026-12-22 打开 test/blind 前预注册：`r2` test 第二次打开（基线 `rs-p05`）及 `ime-standard-zh-v1-r1` blind。2026-12-22 通过（`run-01`）：在线 `cons_s7` `Flip ≥1c` `−1,175`（`−1.66` pt，`p = 5.00e-05`），在线 Top-1 `39.19% → 39.94%`，守门 1–6 全过（`Standard blind` `1,367/1,445 = 94.60%`，新词 `B` 对 `c40` `+6.00` pt），获准替换 `rs-p05` |
 
 ### 20M 路线：v1 到 v2-20m
 

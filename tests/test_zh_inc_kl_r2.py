@@ -113,5 +113,150 @@ class TestZhIncConfirmationLogic(unittest.TestCase):
             C.online_flips_paired(base, cand)
 
 
+class TestUpdateHfReleaseZhV220M(unittest.TestCase):
+    def _make_inputs(self, tmp: Path):
+        import hashlib
+        import json
+
+        def sha(p: Path) -> str:
+            return hashlib.sha256(p.read_bytes()).hexdigest()
+
+        base = tmp / "base"
+        for sub in ("200m/inference", "800m/inference", "readings"):
+            (base / sub).mkdir(parents=True, exist_ok=True)
+        (base / "200m/inference/model.pt").write_bytes(b"200m")
+        (base / "800m/inference/model.pt").write_bytes(b"800m")
+        (base / "readings/vime_pinyin.dict.yaml").write_text("ni\t1\n", encoding="utf-8")
+        (base / "LICENSE").write_text("GPL-3.0\n", encoding="utf-8")
+        (base / "LICENSE-EXCEPTION").write_text("Exception\n", encoding="utf-8")
+        (base / "RELEASE.json").write_text(
+            json.dumps({
+                "format": "vimeml_hf_release_v1",
+                "repo_id": "Voltline/vimeml-zh-v2",
+                "license": "gpl-3.0-or-later",
+                "model_version": "zh-v2",
+                "models": {
+                    "20m": {"release_name": "vimeml-zh-v2-20m", "arm": "rs-p05"},
+                    "200m": {"release_name": "vimeml-zh-v2-200m", "arm": "zh200m-12k-pinyin-pt"},
+                    "800m": {"release_name": "vimeml-zh-v2-800m", "arm": "zh800m-arch2-k4"},
+                },
+                "architecture": {"20m": "tiny_gpt_zh13", "200m": "tiny_gpt_zh200m", "800m": "tiny_gpt_zh800m_arch2"},
+            }),
+            encoding="utf-8",
+        )
+
+        inf = tmp / "inference"
+        inf.mkdir()
+        files = {}
+        for name, data in (
+            ("config.json", b"{}"),
+            ("tokenizer.model", b"tok"),
+            ("weights.pt", b"w"),
+        ):
+            p = inf / name
+            p.write_bytes(data)
+            files[name] = {"bytes": len(data), "sha256": sha(p)}
+        tok_sha = files["tokenizer.model"]["sha256"]
+        ckpt_sha = "1" * 64
+        inf_manifest = inf / "manifest.json"
+        inf_manifest.write_text(
+            json.dumps({
+                "status": "complete",
+                "checkpoint_sha256": ckpt_sha,
+                "tokenizer_identity": {"tokenizer_model_sha256": tok_sha},
+                "files": files,
+            }),
+            encoding="utf-8",
+        )
+        bundle_sha = sha(inf_manifest)
+
+        def make_coreml(name: str, b_sha: str, functions=None):
+            d = tmp / name
+            ml = d / "model.mlpackage"
+            (ml / "Data/com.apple.CoreML/weights").mkdir(parents=True)
+            (ml / "Manifest.json").write_text("{}", encoding="utf-8")
+            (ml / "Data/com.apple.CoreML/model.mlmodel").write_bytes(b"m")
+            (ml / "Data/com.apple.CoreML/weights/weight.bin").write_bytes(b"wb")
+            m = {
+                "recipe": "int8-b32",
+                "bundle": {
+                    "bundle_manifest_sha256": b_sha,
+                    "checkpoint_sha256": ckpt_sha,
+                    "tokenizer_sha256": tok_sha,
+                },
+            }
+            if functions is not None:
+                m["functions"] = {k: {} for k in functions}
+            (d / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
+            return d
+
+        sl = make_coreml("stateless", bundle_sha)
+        kv = make_coreml("kvbatch4", bundle_sha, ["logits", "scored", "score", "prefix"])
+        return base, inf, sl, kv
+
+    def _load_updater(self):
+        import importlib.util
+
+        script = ROOT / "scripts/zh/deployment/update_hf_release_zh_v2_20m.py"
+        spec = importlib.util.spec_from_file_location("update_hf_release_zh_v2_20m", script)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    def test_build_release_end_to_end(self):
+        import json
+        import tempfile
+
+        mod = self._load_updater()
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            base, inf, sl, kv = self._make_inputs(tmp)
+            out = tmp / "release"
+            res = mod.build_release(
+                repo_root=ROOT,
+                base_dir=base,
+                inference_dir=inf,
+                stateless_coreml=sl,
+                kvbatch4_coreml=kv,
+                out_dir=out,
+                allow_dirty=True,
+                allow_custom_hashes=True,
+            )
+            self.assertGreater(res["verified_files"], 10)
+            rel = json.loads((out / "RELEASE.json").read_text(encoding="utf-8"))
+            self.assertEqual(rel["models"]["20m"]["arm"], "inc-kl-r2")
+            self.assertEqual(rel["models"]["20m"]["previous"]["arm"], "rs-p05")
+            self.assertEqual(rel["models"]["200m"]["arm"], "zh200m-12k-pinyin-pt")
+            self.assertEqual(rel["models"]["800m"]["arm"], "zh800m-arch2-k4")
+            ev = json.loads((out / "20m/evaluation/summary.json").read_text(encoding="utf-8"))
+            self.assertTrue(ev["r2_test_and_blind_confirmation"]["decision"]["passed"])
+            self.assertIn("h1_online_cons_s7_flips", ev["r2_test_and_blind_confirmation"])
+            self.assertIn("--incremental", (out / "infer.py").read_text(encoding="utf-8"))
+
+    def test_rejects_mismatched_coreml_bundle_sha(self):
+        import json
+        import tempfile
+
+        mod = self._load_updater()
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            base, inf, sl, kv = self._make_inputs(tmp)
+            mpath = kv / "manifest.json"
+            m = json.loads(mpath.read_text(encoding="utf-8"))
+            m["bundle"]["bundle_manifest_sha256"] = "0" * 64
+            mpath.write_text(json.dumps(m), encoding="utf-8")
+            with self.assertRaises(SystemExit):
+                mod.build_release(
+                    repo_root=ROOT,
+                    base_dir=base,
+                    inference_dir=inf,
+                    stateless_coreml=sl,
+                    kvbatch4_coreml=kv,
+                    out_dir=tmp / "release",
+                    allow_dirty=True,
+                    allow_custom_hashes=True,
+                )
+
+
 if __name__ == "__main__":
     unittest.main()

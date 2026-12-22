@@ -9,16 +9,16 @@
 | vimeml-tiny-zh-v1 | 20,036,736 | 重排 librime（雾凇）拼音候选、联想；Vime 回退模型 | [Voltline/vimeml-tiny-zh-v1](https://huggingface.co/Voltline/vimeml-tiny-zh-v1) |
 | vimeml-zh-v2-20m | 20,036,736 | 一个模型完成拼音生成整句、Rime 重排和联想；iPhone | [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2) `20m/` |
 | vimeml-zh-v2-200m | 193,625,088 | 桌面端（PyTorch）的同样三项任务；公开拼音 test 54.7%，Standard 重排 95.2% | [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2) `200m/` |
-| vimeml-zh-v2-800m | 约 7.8 亿 | 桌面端；训练中 | 确认后加入 |
+| vimeml-zh-v2-800m | 776,524,928 | 桌面端（PyTorch）；公开拼音 test 63.3%，Standard 重排 95.3% | [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2) `800m/` |
 
-两个 20M 模型形状相同：12,288 词 SentencePiece Unigram、d384、9 层、6 头、SwiGLU 960、RMSNorm、可学习位置、共享输出头、上下文 128。v1 在 FineWeb2 `cmn_Hani` 与 LCCC 上从随机初始化训练；v2-20m 从 v1 出发，依次经过拼音任务训练、200M 逐 token 蒸馏和口语后训练。v2 生成用读音词典约束的束搜索（每个键位 16 条），再用模型自身的 LM 分数重排前 10（`gen + 1.6 × lm`）。
+两个 20M 模型形状相同：12,288 词 SentencePiece Unigram、d384、9 层、6 头、SwiGLU 960、RMSNorm、可学习位置、共享输出头、上下文 128。v1 在 FineWeb2 `cmn_Hani` 与 LCCC 上从随机初始化训练；v2-20m 从 v1 出发，依次经过拼音任务训练、200M 逐 token 蒸馏、口语后训练（`colloq-c40`）、新词复用（`rs-p05`）与全量回放 KL 增量稳定化续训（`inc-kl-r2`，`CONT_ID = 37`）。全量生成用读音词典约束的束搜索（每个键位 16 条），再用模型自身的 LM 分数重排前 10（`gen + 1.6 × lm`）；端侧逐键流式生成采用单分支音节共识滑窗（默认 `cons_s7_cb06`）。
 
-按预注册计划、每个 test 只打开一次的结果：
+按预注册计划的结果：
 
 - v1：Standard blind 全拼重排 93.8%，Rime 72.3%。
-- v2-20m 重打分 Top-1：公开拼音 test 51.4%（线上 v1 路径 31.0%），口语拼音 test 42.3%（`kd-cont` 39.0%）；Standard blind 重排 94.3%，v1 93.8%（不显著）。
+- v2-20m（`inc-kl-r2`，2026-12-22 确认，`r2` 第二次打开对 `rs-p05`）：`colloq-r2` test 在线 `cons_s7` `Flip ≥1c` 由 `26.98%` 降至 `25.32%`（`−1,175`，`p = 5.00e-05`，在线终局 Top-1 `39.19% → 39.94%`）；全量重打分 Top-1 为口语 `r2` `42.42%`、公开 `r2` `54.30%`、新词 `B` `30.73%`（高于 `colloq-c40` `+6.00` pt，`p = 5.00e-05`）；Standard blind 全拼重排 `94.60%`（`1,367/1,445`，对 v1 `+24/−12`，`p = 0.0652`）。更早 `colloq-c40` 的 r1 test 结果为公开集 `51.4%`（线上 v1 路径 `31.0%`）、口语集 `42.3%`（`kd-cont` `39.0%`）。
 
-Core ML 包为 INT8 block32、FP32 计算、CPU_ONLY、iOS 18；v2-20m 批量 KV 包 23.3 MB。INT8 搜索显示的第一候选与 FP32 fixture 一致 122/125，比 123 的门槛少一条；因整句生成在开发开关后面、打分对齐到 1.7e-5，作为记录在案的偏离照常发布。拼音基准只保留三个自动注音器全部一致的句子，读音未经人工审核。模型没有安全微调，Vime 客户端用自己的关键词屏蔽过滤输出。详见 [README.zh-CN.md](../../README.zh-CN.md#中文) 与 [发布范围](zh/release-zh-v2-plan.md)。
+Core ML 包为 INT8 block32、FP32 计算、CPU_ONLY、iOS 18；`inc-kl-r2` 批量 KV v4 包 `23,271,109` 字节（`.mlmodelc` `22 MB`）。INT8 搜索显示的第一候选与 FP32 fixture 一致 `123/125`（达到 123 门槛），Swift 端逐键增量一致率 `97.74%`（`1,990/2,036`，退格 `10/10`）；iPhone 13 Pro 上 `>150 ms` 列表变化率从 `25%–30%`（简拼）降至 `0.0%`，150 ms 冻结实用口径 Top-1 `49.2% → 51.2%`（`cons_s7_cb06`）。拼音基准只保留三个自动注音器全部一致的句子，读音未经人工审核。模型没有安全微调，Vime 客户端用自己的关键词屏蔽过滤输出。详见 [README.zh-CN.md](../../README.zh-CN.md#中文)、[发布范围](zh/release-zh-v2-plan.md) 与 [确认报告](zh/reports/zh-inc-kl-r2-confirmation-20261222/report.md)。
 
 ## 日文模型
 

@@ -59,3 +59,7 @@ Mac 与 iPhone 13 Pro 真机验证已完成并全部通过门槛（[mac-zh-v2-20
 2. 预检（不打开 `test` / `blind`）：确认 `CONT_ID == 37`，`src/vimeml/deployment/zh_inc_search.py` 逐键复现 `72/72` 增量轨迹与 `10/10` 退格用例，且重新生成的 `inc-kl-r2` 在 `newword-v1` development 与 `colloq-v1-r1` development 上相较判定 rows 翻转 ≤ 0.5%、`|ΔTop-1| ≤ 0.2 pt`；
 3. 写入 `outputs/benchmarks/zh-inc-kl-r2-confirmation/consumption.json`，打开 `r2` test 与 Standard blind 并生成 `summary.json` 与 `descriptive.json`（只保存聚合数字与簇 id，不保存测试集句文本或候选文本）；
 4. 只运行一次，禁止为改变结果重跑。
+
+## 确认结果（2026-12-22，`run-01` 通过）
+
+已于 `55cebc0` 执行一次并通过预检、H1 及守门 1–6（`summary.json` SHA256 `8b8cd2da…3e50`）：`colloq-r2` test 在线 `cons_s7` `Flip ≥1c` 由 `19,113`（`26.98%`）降至 `17,938`（`25.32%`，`net = −1,175`，`−1.66` pt，`p = 5.00e-05`），终局 Top-1 `39.19% → 39.94%`（`+0.74` pt，`p = 0.0504`）；全量 `colloq-r2`/`public-r2`/新词 `B`/`o` 与 `Standard blind`（`1,367/1,445 = 94.60%`）守门全部通过。完整表格与句簇 id 见[确认报告](../reports/zh-inc-kl-r2-confirmation-20261222/report.md)。

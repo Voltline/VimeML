@@ -33,23 +33,25 @@ Each release holds inference weights (no optimizer state), the tokenizer, Core M
 
 | Model | Target | Status |
 | --- | --- | --- |
-| `vimeml-zh-v2-20m` | iPhone | Released 2026-11-23 (`colloq-c40`) |
+| `vimeml-zh-v2-20m` | iPhone | Released 2026-11-23 (`colloq-c40`), updated 2026-12-08 (`rs-p05`), confirmed 2026-12-22 (`inc-kl-r2` + `cons_s7_cb06`) |
 | `vimeml-zh-v2-200m` | Desktop | Released 2026-11-23 (`200m/`; public pinyin 54.7%) |
 | `vimeml-zh-v2-800m` | Desktop | Released 2026-11-24 (`800m/`; public pinyin 63.3%) |
 
 All v2 models share v1's 12,288-piece tokenizer. The prompt is the text before the cursor (up to 64 characters), then the keys: full pinyin, initials, or a mix. Beam search keeps 16 hypotheses per key position, and a character is allowed only if its reading or initial matches the next keys. The top 10 sentences are rescored by the same model in language-model mode.
 
-**vimeml-zh-v2-20m** started from v1, then went through pinyin-task training, distillation from the 200M, and colloquial post-training ([lineage and method](https://huggingface.co/Voltline/vimeml-zh-v2)). Every number below comes from a test split opened once under a preregistered plan. The metric is Top-1 exact match of the first candidate shown.
+**vimeml-zh-v2-20m** started from v1, then went through pinyin-task training, distillation from the 200M, colloquial post-training (`colloq-c40`), new-word reuse (`rs-p05`), and full-replay KL incremental stability (`inc-kl-r2`, `CONT_ID = 37`) ([lineage and method](https://huggingface.co/Voltline/vimeml-zh-v2)). Preregistered confirmation results (`2026-12-22` second opening of `r2` vs `rs-p05` plus `Standard blind`; earlier `r1` test numbers on `colloq-c40` kept for reference):
 
-| Test set | Shipped v1 path (Rime + v1 rerank) | `kd-cont` | **v2-20m** |
-| --- | ---: | ---: | ---: |
-| `ime-pinyin-zh-v1-r1` test, 3,436 inputs | 31.0% | 49.1% | **51.4%** |
-| … full pinyin / mixed / all initials | 81.6 / 23.7 / 9.2 | 82.6 / 47.4 / 22.2 | **84.4 / 49.8 / 24.7** |
-| `ime-pinyin-zh-colloq-v1-r1` test, 4,560 colloquial inputs | — | 39.0% | **42.3%** |
+| Test set | Baseline | `inc-kl-r2` | Note |
+| --- | ---: | ---: | --- |
+| `ime-pinyin-zh-colloq-v1-r2` test online `cons_s7` `Flip ≥1c` | `26.98%` (`19,113`) | **`25.32%` (`17,938`)** | `−1,175`, `−1.66` pt, `p = 5.00e-05` (online Top-1 `39.19% → 39.94%`) |
+| `ime-pinyin-zh-colloq-v1-r2` test full-decode rescored Top-1 | `42.36%` (`rs-p05`) | **`42.42%`** | `+0.06` pt, `p = 0.892` |
+| `ime-pinyin-zh-v1-r2` test full-decode rescored Top-1 | `54.36%` (`rs-p05`) | **`54.30%`** | `−0.06` pt, `p = 0.934` |
+| `ime-pinyin-zh-newword-v1` test `B` rescored Top-1 | `24.73%` (`c40`) / `31.16%` (`rs-p05`) | **`30.73%`** | `+6.00` pt vs `c40` (`p = 5.00e-05`), `−0.43` pt vs `rs-p05` (`p = 0.652`) |
+| `ime-standard-zh-v1-r1` blind full-pinyin rerank | `93.77%` (`zh-v1`) / `94.33%` (`rs-p05`) | **`94.60%` (`1,367/1,445`)** | `+24/−12` vs `zh-v1` (`p = 0.0652`), `+5/−1` vs `rs-p05` (`p = 0.219`) |
 
-On the Standard blind full-pinyin rerank of Rime candidates, v2-20m scores 94.3% against v1's 93.8% (net +7, p 0.31). Reports: [v2-20m confirmation](docs/zh/reports/zh-v2-confirmation-20261120/report.md), [colloquial confirmation](docs/zh/reports/zh-colloq-confirmation-20261123/report.md), [release scope](docs/zh/release-zh-v2-plan.md).
+Reports: [v2-20m confirmation](docs/zh/reports/zh-v2-confirmation-20261120/report.md), [colloquial confirmation](docs/zh/reports/zh-colloq-confirmation-20261123/report.md), [new-word reuse confirmation](docs/zh/reports/zh-newword-reuse-confirmation-20261208/report.md), [incremental stability confirmation](docs/zh/reports/zh-inc-kl-r2-confirmation-20261222/report.md), [release scope](docs/zh/release-zh-v2-plan.md).
 
-On the phone, v2-20m runs as one batched-KV Core ML INT8 package (23.3 MB). In the Vime client it reranks Rime candidates and predicts by default; sentence generation is behind a development switch until key-by-key generation is fast enough on older phones. Measured with `kd-cont`, which has the same shape and package: Rime rerank p50 4.1 ms on an iPhone 13 Pro and 3.0 ms on an iPhone 16 Pro Max; one-shot generation 91 and 59 ms ([iPhone report](docs/zh/reports/mac-20261121/zh-v2-20m.md), [c40 Mac result](docs/zh/mac/mac-zh-v2-20m-colloq.md)).
+On the phone, v2-20m (`inc-kl-r2`) runs as one batched-KV v4 Core ML INT8 package (`23,271,109` bytes, `22 MB` `.mlmodelc`) with single-branch syllable-consensus sliding decoding (`cons_s7_cb06`, `cont_id = 37`). On Mac it aligns at `max_abs = 5.82e-05` (`123/125` 125-case fixture Top-1, `97.74%` Swift incremental agreement, `10/10` backspace exact). On iPhone 13 Pro (240 paired items, `zh.pauseDelayMs = 0`), `>150 ms` list mutation drops from `14.6%` (`25.0%` initials) to **`0.0%`**, practical 150 ms Top-1 moves `49.2% → 51.2%`, `13+` syllable `p95` caps at `106–111 ms` (vs `288.5 ms`), and 200 s `phys_footprint` peaks at `41.52 MiB` ([inc-kl-r2 Mac & 13 Pro report](docs/zh/mac/mac-zh-v2-20m-inc-kl-r2.md)).
 
 The desktop models run in PyTorch. With CUDA graphs in FP16 on a laptop GPU, the 200M takes 83/205 ms p50/p95 per input, including search and rescoring ([desktop latency](docs/zh/reports/zh-desktop-latency-20261118/report.md)). On the public pinyin test it reaches 54.7% (full pinyin 86.5%), and its Standard rerank is 95.2% against v1's 93.8% ([200M confirmation](docs/zh/reports/zh-v2-200m-confirmation-20261123/report.md)). The 800M (second architecture, chosen over the first on development: [arch2 evaluation](docs/zh/reports/zh-800m-arch2-eval-20261123/report.md)) reaches 63.3% on the same test (full pinyin 88.7%), 8.6 points above the 200M, with a Standard rerank of 95.3% ([800M confirmation](docs/zh/reports/zh-v2-800m-confirmation-20261124/report.md)).
 
