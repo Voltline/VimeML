@@ -1,4 +1,13 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/vimeml-logo-dark.svg">
+  <img src="docs/assets/vimeml-logo.svg" width="128" height="128" alt="VimeML">
+</picture>
+
 # VimeML
+
+</div>
 
 为 Vime 输入法训练的小型因果语言模型。
 
