@@ -1,6 +1,6 @@
 # On-device evaluation proposal for the next Chinese model
 
-**Pending.** Leave current retraining and release settings unchanged. Revisit after the next weights, tokenizer and decoding contract are fixed. [Study](report.md) · [中文](../../../zh-CN/zh/reports/zh-coreml-inference-study/plan.md)
+**Pending.** Leave current retraining and release settings unchanged. Revisit after the next weights, tokenizer and decoding contract are fixed. [Study](report.md)
 
 ## Proposed sequence
 
@@ -26,4 +26,4 @@ Sample 1,024 validation examples per mode without replacement from zh-colloq-r2-
 | zero56 | 12.5% | 778 | 291 | 499 | 606 | 2174 | 23.68% |
 | zero60 | 6.25% | 782 | 296 | 507 | 612 | 2197 | 24.17% |
 
-[Counts](data/width.csv). Numeric labels give d and FFN width. zero means calibrated without further training and cal means calibrated then distilled, both with FFN width 960. Even zero60 missed 30 more sequences than the teacher, including 16 on initials. Training budgets confound initialization and step count. If KV dominates the next profile, compare calibrated and uncalibrated width 56 at equal budgets, checking initials, plain text and device vectorization.
+[Counts](data.md#width). Numeric labels give d and FFN width. zero means calibrated without further training and cal means calibrated then distilled, both with FFN width 960. Even zero60 missed 30 more sequences than the teacher, including 16 on initials. Training budgets confound initialization and step count. If KV dominates the next profile, compare calibrated and uncalibrated width 56 at equal budgets, checking initials, plain text and device vectorization.

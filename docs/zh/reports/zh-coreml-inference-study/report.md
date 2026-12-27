@@ -2,7 +2,7 @@
 
 **Exploration complete. Integration deferred.** On M3, keeping the original generator and changing only rescoring reduced median latency by 13.6% and incremental peak footprint by 3.81 MiB in the matched round. The shared KV arena was faster but added 3.33 MiB at peak and 6.70 MiB at the end. Test tree rescoring first under the keyboard extension's memory budget.
 
-Training and release defaults stay unchanged. See the [follow-up proposal](plan.md) and [Chinese report](../../../zh-CN/zh/reports/zh-coreml-inference-study/report.md).
+Training and release defaults stay unchanged. See the [follow-up proposal](plan.md).
 
 ## Core ML setup
 
@@ -30,7 +30,7 @@ Five functions loaded in one process. One warm-up per arm, then one run per arm 
 
 112 positions became 14–44 nodes, median 34.5. Median paired savings were 25.42 ms for hybrid and 49.34 ms for shared. Both matched the final 16 candidates, order and separate LM ranking in 24/24 cases. Maximum absolute cumulative generation differences were zero and below 1.91e-5 respectively. Rescoring errors were below 1.15e-5 per position and 2.29e-5 per sum.
 
-In [paired.csv](data/paired.csv), dividing case by eight gives the context index and the remainder identifies the initials. Order starts at zero. cpu_ms measures process CPU time. match and the three errors compare with base. Scheduling outliers affect p95 in this small sample.
+In [paired.csv](data.md#paired), dividing case by eight gives the context index and the remainder identifies the initials. Order starts at zero. cpu_ms measures process CPU time. match and the three errors compare with base. Scheduling outliers affect p95 in this small sample.
 
 ### Memory by process
 
@@ -45,7 +45,7 @@ Use `proc_pid_rusage` V4 phys_footprint. Subtract current usage after Python imp
 
 Hybrid reduced peak by 15.4%. The 0.44 MiB end difference is smaller than the 1.89 MiB spread between baseline runs. Long-term retention remains open. First observed load peaks rose by 55.03 MiB for base_a and 54.00 MiB for hybrid_b. The latter stopped after 18 timed cases due to host load and contributes only a load observation. There is one complete reopened-process memory run per experimental arm.
 
-In [memory.csv](data/memory.csv), sampled_request_peak_mib is the absolute request peak polled at roughly 1.5 ms intervals when instrumented. load_ms sums three function constructors. Measure the keyboard budget again in a common Swift host given the roughly 284 MiB Python baseline.
+In [memory.csv](data.md#memory), sampled_request_peak_mib is the absolute request peak polled at roughly 1.5 ms intervals when instrumented. load_ms sums three function constructors. Measure the keyboard budget again in a common Swift host given the roughly 284 MiB Python baseline.
 
 ## Supporting experiments
 
