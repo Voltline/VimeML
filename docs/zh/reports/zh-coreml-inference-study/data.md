@@ -2,6 +2,8 @@
 
 The three CSV blocks below preserve the recorded values and headers. See the [study](report.md) for timing and memory methods and the [proposal](plan.md) for the attention width experiment.
 
+三组 CSV 保留原始字段与数值。计时和内存口径见[中文报告](../../../zh-CN/zh/reports/zh-coreml-inference-study/report.md)，窄注意力实验见[中文提案](../../../zh-CN/zh/reports/zh-coreml-inference-study/plan.md)。
+
 ## paired
 
 ```csv

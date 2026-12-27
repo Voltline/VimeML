@@ -85,6 +85,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [Core ML INT8 推理实验](zh/reports/zh-coreml-inference-study/report.md) / [后续验证提案](zh/reports/zh-coreml-inference-study/plan.md) | M3 inc-kl-r2 树形重排、共享 KV、窄注意力与配对数据。暂缓接入。 |
 | [vimeml-tiny-zh-v1 Mac 结果核对与 iOS 发布](zh/reports/zh-v1-20261111/ios-release.md) / [Core ML 报告](zh/reports/mac-20261111/zh-v1-coreml.md) | 交接包核对通过；INT8 b32 对 FP32 全拼 +2/−1、简拼 +0/−2；Mac 上约为 V4.2 的 1.3 倍；iPhone 未测；发布到 Hugging Face |
 | [zh-v1 批量 KV 解码 Core ML 包](zh/reports/mac-20261115/zh-v1-kvbatch.md) | 2026-11-15：一次调用推进整个束桶；INT8 flex（B 1..16）与无状态 INT8 包相差 ≤4.8e-5；M3 Mac p50 B=16 3.35–3.76 ms、B=8 2.69–2.92 ms；束搜索结果与无状态 INT8 逐条一致（125/125）；已加入发布副本；iPhone 未测 |
 | [zh-v1 批量 KV 解码 v2 Core ML 包](zh/reports/mac-20261115/zh-v1-kvbatch-v2.md) | 2026-11-15：只读缓存、多 token 预填充、打分输出头；选定 `unified-scored`：提示与解码一个包（不再需要 chunk 包），Core ML 占用约 40 MiB 与 v1 相同，T=1 图 ≥200 MiB；M3 Mac p50 B=16 ≤4.4 ms，搜索 p50 79 ms；搜索结果与 v1 逐条一致（125/125）；已加入 Hugging Face 发布副本；iPhone 未测 |

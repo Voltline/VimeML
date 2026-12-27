@@ -1,6 +1,6 @@
 # On-device evaluation proposal for the next Chinese model
 
-**Pending.** Leave current retraining and release settings unchanged. Revisit after the next weights, tokenizer and decoding contract are fixed. [Study](report.md)
+**Pending.** Leave current retraining and release settings unchanged. Revisit after the next weights, tokenizer and decoding contract are fixed. [Study](report.md) [中文](../../../zh-CN/zh/reports/zh-coreml-inference-study/plan.md)
 
 ## Proposed sequence
 

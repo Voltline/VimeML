@@ -1,6 +1,6 @@
 # Chinese 20M inference study
 
-**Exploration complete. Integration deferred.** On M3, keeping the original generator and changing only rescoring reduced median latency by 13.6% and incremental peak footprint by 3.81 MiB in the matched round. The shared KV arena was faster but added 3.33 MiB at peak and 6.70 MiB at the end. Test tree rescoring first under the keyboard extension's memory budget.
+**Exploration complete. Integration deferred.** On M3, keeping the original generator and changing only rescoring reduced median latency by 13.6% and incremental peak footprint by 3.81 MiB in the matched round. The shared KV arena was faster but added 3.33 MiB at peak and 6.70 MiB at the end. Test tree rescoring first under the keyboard extension's memory budget. [中文](../../../zh-CN/zh/reports/zh-coreml-inference-study/report.md)
 
 Training and release defaults stay unchanged. See the [follow-up proposal](plan.md).
 
