@@ -94,6 +94,7 @@ Primary documents are English; [Chinese documentation](zh-CN/index.md) mirrors t
 
 | Document | Scope |
 | --- | --- |
+| [Core ML INT8 inference study](zh/reports/zh-coreml-inference-study/report.md) / [Follow-up proposal](zh/reports/zh-coreml-inference-study/plan.md) | M3 inc-kl-r2 tree rescoring, shared KV, attention width and paired data. Integration deferred. |
 | [Mac results check and iOS release](zh/reports/zh-v1-20261111/ios-release.md) / [Core ML report](zh/reports/mac-20261111/zh-v1-coreml.md) | INT8 b32 vs FP32 +2/−1 full pinyin; about 1.3× V4.2 on the Mac; Hugging Face release |
 | [zh-v1 batched KV decoding on Core ML](zh/reports/mac-20261115/zh-v1-kvbatch.md) | 2026-11-15: one call advances a whole beam bucket; INT8 flex B 1..16 within 4.8e-5 of stateless INT8; M3 Mac p50 B=16 3.35–3.76 ms, B=8 2.69–2.92 ms; beam search equals the stateless-INT8 search 125/125; added to the Hugging Face release copy; iPhone not yet measured |
 | [zh-v1 batched KV decoding v2 on Core ML](zh/reports/mac-20261115/zh-v1-kvbatch-v2.md) | 2026-11-15: read-only caches, multi-token prefill and a scored head; `unified-scored` chosen: one package for prompt and decode (no chunk package), Core ML footprint ~40 MiB as v1, T=1 graphs ≥200 MiB; M3 Mac p50 B=16 ≤4.4 ms, search p50 79 ms; search equals v1 125/125; added to the Hugging Face release copy; iPhone not yet measured |
