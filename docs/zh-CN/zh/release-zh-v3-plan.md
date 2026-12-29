@@ -20,4 +20,4 @@
 
 1. Mac Core ML `kvbatch-v5` 对齐与 Swift 单测、iPhone 13 Pro 真机 5 项验收（见 [mac-zh-v3-20m.md](mac/mac-zh-v3-20m.md)）——已通过。
 2. 单次预注册 `r2 test`（第三次打开，复用锁定的 `inc-kl-r2`、`rs-p05`、`colloq-c40` 逐条结果）与 `ime-standard-zh-v1-r1` `blind` 确认（[计划](benchmarks/confirmation-zh-v3-20m-plan.md) / [结果](reports/zh-v3-20m-confirmation-20261229/report.md)）——`12 / 13` 项通过（同策略 `v3_cons_s7` 与全量/Standard blind 的 `10 / 10` 项全部通过；门控 `v3_s7_b12_g4` 守门 2b `−1.5287` vs `−1.50` pt，严格 `decision.passed = false`）。
-3. 2026-12-29 按记录偏离方案（`--default-policy v3_s7_b12_g4 --ship-g4-deviation`，因 iOS/Android 已接入 `s7_b12_g4` 且后续 Wave 7 可原地更新）发布至 `Voltline/vimeml-zh-v3`；两个 Mac Core ML `.mlpackage` 由本地 macOS 通过 `scripts/zh/deployment/build_hf_release_zh_v3_20m.py --attach-coreml` 补传。
+3. 2026-12-29 按记录偏离方案（`--default-policy v3_s7_b12_g4 --ship-g4-deviation`，因 iOS/Android 已接入 `s7_b12_g4` 且后续 Wave 7 可原地更新）发布至 `Voltline/vimeml-zh-v3`（revision `1ffbec9d`，`source_commit` `8b92d4f`，公开可见，`563` 文件）；两个 Mac Core ML `.mlpackage` 由本地 macOS 通过 `scripts/zh/deployment/build_hf_release_zh_v3_20m.py --attach-coreml` 补传。
