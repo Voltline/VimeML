@@ -58,3 +58,7 @@ Mac 与 iPhone 13 Pro 真机 5 项验收已完成并全部通过（[mac-zh-v3-20
 1. 检查计划与执行代码已提交且未修改，校验全部登记文件 SHA256；
 2. 预检（不打开 `test` / `blind`）：确认 `CONT_ID == 37`，`zh_inc_search.py` 复现 `144/144` 条 `v3` 轨迹与 `20/20` 个退格用例，且重新生成的 `w6_m9_d384_s2` 在 `newword-v1` 与 `colloq-v1-r1` development 上相较判定 rows 翻转 ≤ `0.5%`、`|ΔTop-1| ≤ 0.2 pt`；
 3. 写入 `outputs/benchmarks/zh-v3-20m-confirmation/consumption.json`，打开 `r2 test` 与 `Standard blind` 并输出仅含聚合数字与簇 id 的 `summary.json`、`descriptive.json`；只运行一次，禁止为改变结果重跑。
+
+## 确认结果（2026-12-29，`run-01`）
+
+详见[确认报告](../reports/zh-v3-20m-confirmation-20261229/report.md)（`summary.json` SHA256 `ae357924…62323`，`descriptive.json` SHA256 `84f0954d…20803`）：**`12 / 13` 项通过**（同策略 `v3_cons_s7` 与全量/Standard blind 相关的 `10 / 10` 项全部通过；门控 `v3_s7_b12_g4` 专项 `2 / 3` 通过），唯一未过项为守门 2b（`v3_s7_b12_g4` vs `inc-kl-r2` `cons_s7` 在线 Top-1 `−1.5287` pt，超出预注册 `−1.50` pt 非劣界值 `0.0287` pt，`p = 0.0125`），因此严格 `decision.passed = false`。`r2` test 现记为已打开 3 次。

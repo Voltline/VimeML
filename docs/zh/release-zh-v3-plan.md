@@ -8,7 +8,7 @@ Drafted 2026-12-29. Chinese source: [docs/zh-CN/zh/release-zh-v3-plan.md](../../
 
 | Release | Target | Params | Tokenizer | Candidate | Default decoding | Status |
 | --- | --- | ---: | --- | --- | --- | --- |
-| `vimeml-zh-v3-20m` | Mobile (Core ML INT8 `kvbatch-v5`) | `17,776,896` | `12,288` (same as `v1`/`v2`, `68bd37c4…7e5a`) | `w6_m9_d384_s2-inc` (9L `d=384` 6:1 pure fused MQA + RoPE + QK-norm, 0 `ShortConv`) | `s7_b12_g4` (`cons_s7` also checked, `CONT_ID = 37`) | Awaiting preregistered `r2 test` and `Standard blind` confirmation before upload to `Voltline/vimeml-zh-v3` |
+| `vimeml-zh-v3-20m` | Mobile (Core ML INT8 `kvbatch-v5`) | `17,776,896` | `12,288` (same as `v1`/`v2`, `68bd37c4…7e5a`) | `w6_m9_d384_s2-inc` (9L `d=384` 6:1 pure fused MQA + RoPE + QK-norm, 0 `ShortConv`) | `s7_b12_g4` (`cons_s7` also checked, `CONT_ID = 37`) | `r2 test` & `Standard blind` `12/13` passed (`10/10` non-`g4` passed; `s7_b12_g4` Guard 2b `−1.5287` vs `−1.50` pt); release policy / Wave 7 pending |
 
 ## Repository Layout and Core ML Upload Split
 
@@ -19,5 +19,5 @@ Drafted 2026-12-29. Chinese source: [docs/zh-CN/zh/release-zh-v3-plan.md](../../
 ## Release Gates
 
 1. Mac Core ML `kvbatch-v5` alignment, Swift tests, and iPhone 13 Pro 5-item verification ([mac-zh-v3-20m.md](mac/mac-zh-v3-20m.md)) — passed.
-2. One-shot preregistered `r2 test` (third opening, reusing locked `inc-kl-r2`, `rs-p05`, and `colloq-c40` rows) and `ime-standard-zh-v1-r1` `blind` confirmation ([confirmation-zh-v3-20m-plan.md](benchmarks/confirmation-zh-v3-20m-plan.md)) — pending.
-3. Merge into `Vime` mainline only after confirmation passes and the release repository is published.
+2. One-shot preregistered `r2 test` (third opening, reusing locked `inc-kl-r2`, `rs-p05`, and `colloq-c40` rows) and `ime-standard-zh-v1-r1` `blind` confirmation ([plan](benchmarks/confirmation-zh-v3-20m-plan.md) / [result](reports/zh-v3-20m-confirmation-20261229/report.md)) — `12 / 13` checks passed (`10 / 10` non-`g4` checks covering same-policy `v3_cons_s7`, full decode, and Standard blind passed; `v3_s7_b12_g4` Guard 2b `−1.5287` vs `−1.50` pt, strict `decision.passed = false`).
+3. Release builder ready (`scripts/zh/deployment/build_hf_release_zh_v3_20m.py` with `--default-policy {v3_cons_s7,v3_s7_b12_g4}`, `--allow-cons-s7-pass`, `--ship-g4-deviation`, and Mac `--attach-coreml`); awaiting decision on waiting for Wave 7 (`19.1M–20.0M`) vs immediate release before uploading `Voltline/vimeml-zh-v3` and merging `Vime`.

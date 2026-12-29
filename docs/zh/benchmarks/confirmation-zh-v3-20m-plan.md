@@ -53,3 +53,7 @@ Passing H1 and Guards 1–7 clears `w6_m9_d384_s2` (`s7_b12_g4`) for release as 
 - Descriptive only: `v3_cons_s6`, `v3_s6_b12_g4`, seed-1 `w6_m9_d384_s1`, Standard `abbrev` blind (`964`), and `r2` `development` tables.
 - Preflight (before opening `test`/`blind`): verify committed plan/code and registered SHA256s, reproduce `144/144` trajectories and `20/20` backspace cases (`CONT_ID == 37`), and regenerate `w6_m9_d384_s2` on `newword-v1` and `colloq-v1-r1` development (flips ≤ `0.5%`, `|ΔTop-1| ≤ 0.2 pt`).
 - Write `outputs/benchmarks/zh-v3-20m-confirmation/consumption.json` before opening `test`/`blind`; save aggregate metrics and cluster IDs only; run once.
+
+## Confirmation Result (2026-12-29, `run-01`)
+
+See [confirmation report](../reports/zh-v3-20m-confirmation-20261229/report.md) (`summary.json` SHA256 `ae357924…62323`, `descriptive.json` SHA256 `84f0954d…20803`): **`12 / 13` checks passed** (`10 / 10` non-`g4` checks covering same-policy `v3_cons_s7`, full decode, new-word reuse, and Standard blind passed; `2 / 3` `v3_s7_b12_g4` checks passed). The single failed check is Guard 2b (`v3_s7_b12_g4` vs `inc-kl-r2` `cons_s7` online Top-1 `−1.5287` pt, `0.0287` pt outside the `−1.50` pt non-inferiority margin, `p = 0.0125`), so strict `decision.passed = false`. The `r2` test splits are now marked as opened 3 times.
