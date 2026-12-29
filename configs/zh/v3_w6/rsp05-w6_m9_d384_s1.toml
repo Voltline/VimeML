@@ -1,0 +1,118 @@
+# zh-v3 Wave-6 stage rsp05: w6_m9_d384_s1
+stage = "zh-pinyin-s1"
+architecture = "tiny_gpt_zh_v3"
+output_dir = "artifacts/models/v3-w6_m9_d384_s1-rsp05"
+log_dir = "runs/training/v3-w6_m9_d384_s1-rsp05"
+arm = "v3-w6_m9_d384_s1-rsp05"
+
+[initialization]
+mode = "checkpoint"
+checkpoint = "artifacts/models/v3-w6_m9_d384_s1-c40/final.pt"
+checkpoint_sha256 = "6c47ba6b767dfa2f730a84cec86b9230da3c2702beaf4d204d9f373a238fc2a6"
+
+[distillation]
+teacher = "artifacts/models/tiny-zh200m-12k-pinyin-pt-d1024/final.pt"
+teacher_sha256 = "90e48fe4cbaeacf5c58774ded243e57d94c86923a51d191555fbbfc7954150f8"
+alpha = 0.5
+temperature = 1.0
+
+[data]
+directory = "artifacts/training-data/zh-pinyin-v2-12k"
+manifest_sha256 = "c449439ba6af405fb4a907c8fcb9e753d4c8eb73428cfe839e9eac0f05cea472"
+mix = { plain = 89, full = 54, mixed = 72, initials = 54, error = 19 }
+
+[[data.extra]]
+directory = "artifacts/training-data/zh-colloq-r1-12k"
+manifest_sha256 = "1dea73995a85433afa37f5289b9fc78df49d183ed2fe6e5bfec24ff8170bc67e"
+mix = { plain = 25, full = 14, mixed = 19, initials = 14, error = 5 }
+
+[[data.extra]]
+directory = "artifacts/training-data/zh-colloq-r2-12k"
+manifest_sha256 = "d23dd329ec875ba51039ba1a90fd62b3522907fe758976b7c15099e02766b4b0"
+mix = { plain = 13, full = 9, mixed = 11, initials = 9, error = 3 }
+
+[[data.extra]]
+directory = "artifacts/training-data/zh-colloq-chat2-12k"
+manifest_sha256 = "3cc52ba13a86356141bc5de37ee09410401d9d03a4e139d4c52cc4545cb0fb04"
+mix = { plain = 24, full = 14, mixed = 19, initials = 14, error = 5 }
+
+[[data.extra]]
+directory = "artifacts/training-data/zh-reuse-base-12k"
+manifest_sha256 = "c165e98b059a08725c2b1abf795e7adbe391690eb6f948d7fbd84b390050eec5"
+mix = { plain = 6, full = 3, mixed = 4, initials = 3 }
+ce_only = true
+
+[[data.extra]]
+directory = "artifacts/training-data/zh-reuse-colloq-r1-12k"
+manifest_sha256 = "7a02904bce37f5e16f97bc8185fc020a8f35820d67eb3cf1884d2bbbadc4105b"
+mix = { plain = 1, full = 1, mixed = 1, initials = 1 }
+ce_only = true
+
+[[data.extra]]
+directory = "artifacts/training-data/zh-reuse-colloq-r2-12k"
+manifest_sha256 = "350e6689db66cd21775dac23673245b1f4c8461a6844ebc9d160da108f30c0c1"
+mix = { plain = 1, full = 0, mixed = 1, initials = 0 }
+ce_only = true
+
+[[data.extra]]
+directory = "artifacts/training-data/zh-reuse-chat2-12k"
+manifest_sha256 = "90395b76448e57a882b3ccbf349fb2fbdcb72480beff51906bfaeb40da298839"
+mix = { plain = 1, full = 1, mixed = 1, initials = 1 }
+ce_only = true
+
+[model]
+vocab_size = 12288
+context_length = 128
+d_model = 384
+d_emb = 384
+n_layers = 9
+n_heads = 6
+n_kv_heads = 1
+d_ff = 960
+layer_d_ffs = []
+layer_kinds = []
+kv_sources = []
+conv_kernel = 5
+qkv_conv_kernel = 0
+fast_exit_layer = 0
+fast_exit_weight = 0.3
+fast_self_kl_weight = 0.1
+logit_softcap = 0.0
+rope_theta = 10000.0
+norm_eps = 1e-05
+dropout = 0.0
+mtp_weight = 0.0
+mtp_d_ff = 512
+fused_qkv = true
+fused_ffn = true
+pos_encoding = "rope"
+qk_norm = true
+
+[runtime]
+compile_backbone = true
+
+[training]
+device = "cuda"
+precision = "bf16"
+seed = 20261206
+normalization = "per_kind"
+cpu_threads = 4
+num_workers = 4
+max_steps = 10000
+learning_rate = 5e-05
+min_learning_rate = 1e-05
+warmup_steps = 500
+weight_decay = 0.1
+beta1 = 0.9
+beta2 = 0.95
+grad_clip = 1.0
+prefix_crop_probability = 0.30
+log_every = 100
+eval_every = 2000
+checkpoint_every = 1000
+keep_every = 5000
+validation_batch = 256
+validation_plain_examples = 8192
+
+[tracking]
+enabled = false

@@ -407,6 +407,8 @@ class PolicyConfig:
     cont_bias: float = 0.0
     allow_forced_commit: bool = True
     max_ctx_branches: int = 1
+    rescore_top_k: int = 0
+    rescore_skip_margin: float = 0.0
 
 
 POLICIES: dict[str, PolicyConfig] = {
@@ -459,6 +461,141 @@ POLICIES: dict[str, PolicyConfig] = {
         warm_beam=True,
         warm_tail_syls=3,
         hysteresis_eta=0.6,
+    ),
+    "inc_kl_r2_cons_s7_b12_g4": PolicyConfig(
+        name="inc_kl_r2_cons_s7_b12_g4",
+        mode="task",
+        end_mode="cont_or_eos",
+        cont_bias=-0.6,
+        beam=12,
+        max_active_syls=7,
+        min_lookahead_syls=3,
+        commit_margin=0.8,
+        allow_forced_commit=False,
+        warm_beam=True,
+        warm_tail_syls=3,
+        hysteresis_eta=0.6,
+        rescore_top_k=4,
+        rescore_skip_margin=3.5,
+    ),
+    "inc_kl_r2_cons_s6_b12_g4": PolicyConfig(
+        name="inc_kl_r2_cons_s6_b12_g4",
+        mode="task",
+        end_mode="cont_or_eos",
+        cont_bias=-0.6,
+        beam=12,
+        max_active_syls=6,
+        min_lookahead_syls=3,
+        commit_margin=0.8,
+        allow_forced_commit=False,
+        warm_beam=True,
+        warm_tail_syls=3,
+        hysteresis_eta=0.6,
+        rescore_top_k=4,
+        rescore_skip_margin=3.5,
+    ),
+    "inc_kl_r2_cons_s7_b10_g4_m25": PolicyConfig(
+        name="inc_kl_r2_cons_s7_b10_g4_m25",
+        mode="task",
+        end_mode="cont_or_eos",
+        cont_bias=-0.6,
+        beam=10,
+        max_active_syls=7,
+        min_lookahead_syls=3,
+        commit_margin=0.8,
+        allow_forced_commit=False,
+        warm_beam=True,
+        warm_tail_syls=3,
+        hysteresis_eta=0.6,
+        rescore_top_k=4,
+        rescore_skip_margin=2.5,
+    ),
+    "inc_kl_r2_cons_s7_lam0": PolicyConfig(
+        name="inc_kl_r2_cons_s7_lam0",
+        mode="task",
+        end_mode="cont_or_eos",
+        cont_bias=-0.6,
+        lam=0.0,
+        max_active_syls=7,
+        min_lookahead_syls=3,
+        commit_margin=0.8,
+        allow_forced_commit=False,
+        warm_beam=True,
+        warm_tail_syls=3,
+        hysteresis_eta=0.6,
+    ),
+    "inc_kl_r2_cons_s7_b12_lam0": PolicyConfig(
+        name="inc_kl_r2_cons_s7_b12_lam0",
+        mode="task",
+        end_mode="cont_or_eos",
+        cont_bias=-0.6,
+        beam=12,
+        lam=0.0,
+        max_active_syls=7,
+        min_lookahead_syls=3,
+        commit_margin=0.8,
+        allow_forced_commit=False,
+        warm_beam=True,
+        warm_tail_syls=3,
+        hysteresis_eta=0.6,
+    ),
+    "v3_cons_s6": PolicyConfig(
+        name="v3_cons_s6",
+        mode="task",
+        end_mode="cont_or_eos",
+        cont_bias=-0.6,
+        max_active_syls=6,
+        min_lookahead_syls=3,
+        commit_margin=0.8,
+        allow_forced_commit=False,
+        warm_beam=True,
+        warm_tail_syls=3,
+        hysteresis_eta=0.6,
+    ),
+    "v3_cons_s7": PolicyConfig(
+        name="v3_cons_s7",
+        mode="task",
+        end_mode="cont_or_eos",
+        cont_bias=-0.6,
+        max_active_syls=7,
+        min_lookahead_syls=3,
+        commit_margin=0.8,
+        allow_forced_commit=False,
+        warm_beam=True,
+        warm_tail_syls=3,
+        hysteresis_eta=0.6,
+    ),
+    "v3_s7_b12_g4": PolicyConfig(
+        name="v3_s7_b12_g4",
+        mode="task",
+        end_mode="cont_or_eos",
+        cont_bias=-0.6,
+        beam=12,
+        max_active_syls=7,
+        min_lookahead_syls=3,
+        commit_margin=0.8,
+        allow_forced_commit=False,
+        warm_beam=True,
+        warm_tail_syls=3,
+        hysteresis_eta=0.6,
+        rescore_top_k=4,
+        rescore_skip_margin=3.5,
+    ),
+    "v3_s6_b12_g4": PolicyConfig(
+        name="v3_s6_b12_g4",
+        mode="task",
+        end_mode="cont_or_eos",
+        cont_bias=-0.6,
+        beam=12,
+        max_active_syls=6,
+        min_lookahead_syls=3,
+        commit_margin=0.8,
+        allow_forced_commit=False,
+        warm_beam=True,
+        warm_tail_syls=3,
+        hysteresis_eta=0.6,
+        rescore_top_k=4,
+        rescore_skip_margin=3.5,
     ),
 }
 
@@ -582,6 +719,7 @@ class TrajectoryDecoder:
             "decode_calls": 0,
             "decode_rows": 0,
             "rescore_toks": 0,
+            "rescore_called": 0,
             "committed_chars": len(self.committed_text),
         }
         if not active_keys:
@@ -628,7 +766,24 @@ class TrajectoryDecoder:
         cands = [t for t, _, _ in ranked]
         gsc = [s for _, s, _ in ranked]
         path_map = {t: ids for t, _, ids in ranked}
-        prior, rtoks = _rescore_candidates(self.backend.model, self.sp, ctx, cands, self.backend.device)
+        if pol.lam == 0.0:
+            prior, rtoks = None, 0
+        elif pol.rescore_skip_margin > 0.0 and (len(cands) <= 1 or (gsc[0] - gsc[1]) >= pol.rescore_skip_margin):
+            prior, rtoks = None, 0
+        else:
+            rcands = (
+                cands[:pol.rescore_top_k]
+                if (pol.rescore_top_k > 0 and len(cands) > pol.rescore_top_k)
+                else cands
+            )
+            if hasattr(self.backend, "rescore_candidates"):
+                prior, rtoks = self.backend.rescore_candidates(self.sp, ctx, rcands)
+            else:
+                prior, rtoks = _rescore_candidates(self.backend.model, self.sp, ctx, rcands, self.backend.device)
+            if prior is not None and len(rcands) < len(cands):
+                cands = rcands
+                gsc = gsc[:len(rcands)]
+            stats["rescore_called"] = int(prior is not None)
         stats["rescore_toks"] = rtoks
 
         prev_prefix = self.prev_top1[:-1] if len(self.prev_top1) >= 2 else ""

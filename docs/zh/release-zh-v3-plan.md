@@ -1,0 +1,23 @@
+# `vimeml-zh-v3` Release Scope
+
+Drafted 2026-12-29. Chinese source: [docs/zh-CN/zh/release-zh-v3-plan.md](../../zh-CN/zh/release-zh-v3-plan.md).
+
+## Released Model
+
+`Voltline/vimeml-zh-v3` ships the third-generation mobile Chinese model `vimeml-zh-v3-20m`. Desktop `200M` and `800M` remain in [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2) and are not duplicated in `v3`.
+
+| Release | Target | Params | Tokenizer | Candidate | Default decoding | Status |
+| --- | --- | ---: | --- | --- | --- | --- |
+| `vimeml-zh-v3-20m` | Mobile (Core ML INT8 `kvbatch-v5`) | `17,776,896` | `12,288` (same as `v1`/`v2`, `68bd37c4…7e5a`) | `w6_m9_d384_s2-inc` (9L `d=384` 6:1 pure fused MQA + RoPE + QK-norm, 0 `ShortConv`) | `s7_b12_g4` (`cons_s7` also checked, `CONT_ID = 37`) | Awaiting preregistered `r2 test` and `Standard blind` confirmation before upload to `Voltline/vimeml-zh-v3` |
+
+## Repository Layout and Core ML Upload Split
+
+- `Voltline/vimeml-zh-v3`: `20m/inference/` (FP32 `weights.pt`, `config.json`, `tokenizer.model`, `manifest.json`), `20m/evaluation/summary.json`, `readings/vime_pinyin.dict.yaml`, `source/`, `infer.py`, `verify_release.py`, `RELEASE.json`, `SHA256SUMS.txt`, `LICENSE`, `LICENSE-EXCEPTION`, and `NOTICE.md`.
+- The two Mac-built Core ML `INT8 block-32` `.mlpackage` folders (`20m/coreml/ios18-int8-block32/` and `20m/coreml/ios18-int8-block32-kvbatch-v5/`) are attached and uploaded from macOS via `scripts/zh/deployment/build_hf_release_zh_v3_20m.py --attach-coreml`.
+- Training data sources, licenses, and benchmark isolation are identical to `vimeml-zh-v2-20m` (no new training corpus added). Any future spoken-corpus expansion is evaluated separately as a drop-in weight update for this same architecture.
+
+## Release Gates
+
+1. Mac Core ML `kvbatch-v5` alignment, Swift tests, and iPhone 13 Pro 5-item verification ([mac-zh-v3-20m.md](mac/mac-zh-v3-20m.md)) — passed.
+2. One-shot preregistered `r2 test` (third opening, reusing locked `inc-kl-r2`, `rs-p05`, and `colloq-c40` rows) and `ime-standard-zh-v1-r1` `blind` confirmation ([confirmation-zh-v3-20m-plan.md](benchmarks/confirmation-zh-v3-20m-plan.md)) — pending.
+3. Merge into `Vime` mainline only after confirmation passes and the release repository is published.

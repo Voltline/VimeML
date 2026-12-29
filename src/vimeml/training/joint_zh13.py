@@ -34,7 +34,7 @@ from vimeml.training.data import SentenceWindowDataset, file_sha, write_json
 from dataclasses import asdict
 
 from vimeml.training.model_zh13 import SHAPES, GPTZh13Config, TinyGPTZh13
-from vimeml.training import model_loop_arch2, model_zh200m
+from vimeml.training import model_loop_arch2, model_zh200m, model_zh_v3
 from vimeml.training.train import (optimizer_for, learning_rate, atomic_checkpoint, rng_state,
                                    restore_rng, resolve_precision, amp_context)
 from vimeml.training.zh13_data import ARMS, training_dataset
@@ -73,6 +73,8 @@ PINYIN_KINDS = ("full", "mixed", "initials", "error")
 FAMILIES = {ARCHITECTURE: (GPTZh13Config, TinyGPTZh13, FORMAT),
             model_loop_arch2.ARCHITECTURE: (model_loop_arch2.LoopArch2Config, model_loop_arch2.LoopArch2Decoder,
                                             model_loop_arch2.FORMAT),
+            model_zh_v3.ARCHITECTURE: (model_zh_v3.ZhV3Config, model_zh_v3.ZhV3Decoder,
+                                       model_zh_v3.FORMAT),
             "tiny_gpt_zh200m": (model_zh200m.GPTZh200mConfig, model_zh200m.TinyGPTZh200m,
                                 "vimeml_tiny_gpt_zh200m")}
 
@@ -91,7 +93,7 @@ def build_plan(config, root=ROOT, verify_files=True):
         return pinyin_plan(config, root, verify_files)
     root = Path(root)
     arch = config.get("architecture")
-    if (config.get("stage") != STAGE or arch not in (ARCHITECTURE, model_loop_arch2.ARCHITECTURE)
+    if (config.get("stage") != STAGE or arch not in (ARCHITECTURE, model_loop_arch2.ARCHITECTURE, model_zh_v3.ARCHITECTURE)
             or config.get("initialization") != {"mode": "random"}):
         raise ValueError("vimeml-tiny-zh-v1 requires explicit random initialization; no source checkpoint")
     arm = config.get("arm")
@@ -104,6 +106,11 @@ def build_plan(config, root=ROOT, verify_files=True):
         if (model.vocab_size, model.context_length, s["seed"]) != (vocab, 128, seed):
             raise ValueError(f"{arm} loop configuration differs from its registered arm")
         parameters = model_loop_arch2.parameter_count_for(model)
+    elif arch == model_zh_v3.ARCHITECTURE:
+        model = model_zh_v3.ZhV3Config(**config["model"])
+        if (model.vocab_size, model.context_length, s["seed"]) != (vocab, 128, seed):
+            raise ValueError(f"{arm} zh-v3 configuration differs from its registered arm")
+        parameters = model_zh_v3.parameter_count_for(model)
     else:
         model = GPTZh13Config(**config["model"])
         if (model.vocab_size, model.n_layers, s["seed"]) != (vocab, SHAPES[vocab][0], seed):

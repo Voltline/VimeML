@@ -53,7 +53,7 @@ import torch
 
 from vimeml.training.data import file_sha, resolve_read_path, write_json
 from vimeml.training.joint_zh13 import SPECIAL
-from vimeml.training import model_loop_arch2
+from vimeml.training import model_loop_arch2, model_zh_v3
 from vimeml.training.model_zh13 import SHAPES, GPTZh13Config, TinyGPTZh13
 from vimeml.training.train import optimizer_for, learning_rate, atomic_checkpoint, resolve_precision, amp_context
 from vimeml.posttraining.streams import TaskCollator
@@ -69,6 +69,11 @@ FAMILIES = {
         model_loop_arch2.LoopArch2Decoder,
         model_loop_arch2.FORMAT,
     ),
+    model_zh_v3.ARCHITECTURE: (
+        model_zh_v3.ZhV3Config,
+        model_zh_v3.ZhV3Decoder,
+        model_zh_v3.FORMAT,
+    ),
 }
 DATA_FORMAT = "vimeml_zh_pinyin_v1"
 STORES = ("plain", "full", "mixed", "initials", "error", "typo")
@@ -83,7 +88,8 @@ SOURCE_FILES = ("src/vimeml/training/joint_zh_pinyin.py", "src/vimeml/training/m
                 "src/vimeml/training/runtime_v2.py", "src/vimeml/posttraining/streams.py",
                 "scripts/zh/training/train_zh_pinyin.py", "src/vimeml/training/model_zh200m.py",
                 "src/vimeml/training/model_zh800m.py", "src/vimeml/training/model_zh800m_arch2.py",
-                "src/vimeml/training/model_loop_arch2.py", "src/vimeml/training/zh_desktop.py")
+                "src/vimeml/training/model_loop_arch2.py", "src/vimeml/training/model_zh_v3.py",
+                "src/vimeml/training/zh_desktop.py")
 
 
 def read(path):
@@ -307,8 +313,12 @@ def build_plan(config, root=ROOT, verify_files=True):
         raise ValueError("Unknown kind in distillation.ce_only_kinds")
     if any(k != "plain" and k not in validation and v for k, v in mix.items()):
         raise ValueError("A trained kind has no validation store")
-    params = (model_loop_arch2.parameter_count_for(model) if arch == model_loop_arch2.ARCHITECTURE
-              else SHAPES[12288][1])
+    if arch == model_loop_arch2.ARCHITECTURE:
+        params = model_loop_arch2.parameter_count_for(model)
+    elif arch == model_zh_v3.ARCHITECTURE:
+        params = model_zh_v3.parameter_count_for(model)
+    else:
+        params = SHAPES[12288][1]
     return {"stage": STAGE, **({"architecture": arch} if arch != ARCHITECTURE else {}), "parameters": params,
             "settings": s, "mix": mix, "batch": batch,
             "distillation": distillation, "validation_sources": validation,
@@ -332,9 +342,26 @@ def distilled_loss(logits, teacher_logits, labels, alpha, temperature):
     return (1 - alpha) * ce + alpha * kl, ce, kl
 
 
+def _dual_distilled_loss(model, full_logits, fast_logits, teacher_logits, labels, alpha, temperature):
+    """Combined full + fast-exit distillation loss with stopgrad full->fast self-KL."""
+    loss_full, ce_full, kl_full = distilled_loss(full_logits, teacher_logits, labels, alpha, temperature)
+    loss_fast, _, _ = distilled_loss(fast_logits, teacher_logits, labels, alpha, temperature)
+    w = model.config.fast_exit_weight
+    loss_sum = (1.0 - w) * loss_full + w * loss_fast
+    kl_w = model.config.fast_self_kl_weight
+    if kl_w > 0.0:
+        valid = labels != -100
+        p_full_log = torch.nn.functional.log_softmax(full_logits[valid].float().detach(), -1)
+        p_fast_log = torch.nn.functional.log_softmax(fast_logits[valid].float(), -1)
+        self_kl = (p_full_log.exp() * (p_full_log - p_fast_log)).sum()
+        loss_sum = loss_sum + kl_w * self_kl
+    return loss_sum, ce_full, kl_full
+
+
 def update(model, optimizer, batches, plan, device, precision, teacher=None):
     s = plan["settings"]
     d = plan.get("distillation")
+    dual = bool(getattr(model, "has_fast_exit", False))
     tokens = {k: int((b["labels"] != -100).sum()) for k, b in batches.items()}
     total = sum(tokens.values())
     if total <= 0:
@@ -353,22 +380,68 @@ def update(model, optimizer, batches, plan, device, precision, teacher=None):
             elif hard is None or not bool(hard.any()):
                 with torch.no_grad():
                     teacher_logits = teacher(ids)
-                loss_sum, ce_sum, kl_sum = distilled_loss(model(ids), teacher_logits, labels, d["alpha"],
-                                                          d["temperature"])
+                if dual:
+                    full_logits, fast_logits = model.forward_dual(ids)
+                    loss_sum, ce_sum, kl_sum = _dual_distilled_loss(
+                        model, full_logits, fast_logits, teacher_logits, labels, d["alpha"], d["temperature"]
+                    )
+                elif getattr(model, "has_mtp", False):
+                    logits, mtp_extra = model.forward_kd_with_mtp(
+                        ids, labels, teacher_logits, d["alpha"], d["temperature"]
+                    )
+                    loss_sum, ce_sum, kl_sum = distilled_loss(logits, teacher_logits, labels, d["alpha"],
+                                                              d["temperature"])
+                    loss_sum = loss_sum + mtp_extra
+                else:
+                    loss_sum, ce_sum, kl_sum = distilled_loss(model(ids), teacher_logits, labels, d["alpha"],
+                                                              d["temperature"])
                 kls[kind] = (float(kl_sum.detach()), tokens[kind])
             else:
                 hard = hard.to(device)
                 with torch.no_grad():
                     teacher_logits = teacher(ids)
-                logits = model(ids)
-                loss_sum, ce_soft, kl_sum = distilled_loss(logits[~hard], teacher_logits[~hard], labels[~hard],
-                                                           d["alpha"], d["temperature"])
-                hard_labels = labels[hard]
-                valid = hard_labels != -100
-                ce_hard = torch.nn.functional.cross_entropy(logits[hard][valid].float(), hard_labels[valid],
-                                                            reduction="sum")
-                loss_sum = loss_sum + ce_hard
-                ce_sum = ce_soft + ce_hard
+                if dual:
+                    full_logits, fast_logits = model.forward_dual(ids)
+                    loss_sum, ce_soft, kl_sum = _dual_distilled_loss(
+                        model, full_logits[~hard], fast_logits[~hard], teacher_logits[~hard], labels[~hard],
+                        d["alpha"], d["temperature"]
+                    )
+                    hard_labels = labels[hard]
+                    valid = hard_labels != -100
+                    ce_hard_full = torch.nn.functional.cross_entropy(
+                        full_logits[hard][valid].float(), hard_labels[valid], reduction="sum"
+                    )
+                    ce_hard_fast = torch.nn.functional.cross_entropy(
+                        fast_logits[hard][valid].float(), hard_labels[valid], reduction="sum"
+                    )
+                    w = model.config.fast_exit_weight
+                    ce_hard = (1.0 - w) * ce_hard_full + w * ce_hard_fast
+                    if model.config.fast_self_kl_weight > 0.0:
+                        p_full_log = torch.nn.functional.log_softmax(full_logits[hard][valid].float().detach(), -1)
+                        p_fast_log = torch.nn.functional.log_softmax(fast_logits[hard][valid].float(), -1)
+                        ce_hard = ce_hard + model.config.fast_self_kl_weight * (
+                            p_full_log.exp() * (p_full_log - p_fast_log)
+                        ).sum()
+                    loss_sum = loss_sum + ce_hard
+                    ce_sum = ce_soft + ce_hard_full
+                else:
+                    if getattr(model, "has_mtp", False):
+                        logits, mtp_extra = model.forward_kd_with_mtp(
+                            ids, labels, teacher_logits, d["alpha"], d["temperature"], hard=hard
+                        )
+                    else:
+                        logits = model(ids)
+                        mtp_extra = None
+                    loss_sum, ce_soft, kl_sum = distilled_loss(logits[~hard], teacher_logits[~hard], labels[~hard],
+                                                               d["alpha"], d["temperature"])
+                    hard_labels = labels[hard]
+                    valid = hard_labels != -100
+                    ce_hard = torch.nn.functional.cross_entropy(logits[hard][valid].float(), hard_labels[valid],
+                                                                reduction="sum")
+                    loss_sum = loss_sum + ce_hard
+                    if mtp_extra is not None:
+                        loss_sum = loss_sum + mtp_extra
+                    ce_sum = ce_soft + ce_hard
                 kls[kind] = (float(kl_sum.detach()), int((labels[~hard] != -100).sum()))
             if s["normalization"] == "tokens":
                 loss = loss_sum / total
@@ -433,7 +506,8 @@ def evaluate(model, sets, batch_size, device, limit=0):
 
 def load_source(model, path, arch=ARCHITECTURE):
     saved = torch.load(path, map_location="cpu", weights_only=True)
-    if saved.get("architecture") != arch or saved.get("model_config") != model.configuration():
+    cfg_cls = FAMILIES[arch][0]
+    if saved.get("architecture") != arch or cfg_cls(**saved["model_config"]) != model.config:
         raise ValueError(f"Source checkpoint is not the {arch} shape")
     model.load_state_dict(saved["model"], strict=True)
     return {"step": saved.get("step"), "format": saved.get("format"),

@@ -393,11 +393,15 @@ class VimeLM:
         return hidden + block.ffn(block.ffn_norm(hidden))
 
     def _head(self, hidden):
+        if hasattr(self.model, "project_logits"):
+            return self.model.project_logits(hidden).float().log_softmax(-1)
         return self.model.lm_head(self.model.final_norm(hidden)).float().log_softmax(-1)
 
     @torch.inference_mode()
     def prefill(self, contexts):
         """One causal pass over right-padded contexts: (cache, next-token logprobs [P, V])."""
+        if hasattr(self.model, "predict_prefill"):
+            return self.model.predict_prefill(contexts, self.device)
         m, device = self.model, self.device
         n = torch.tensor([len(c) for c in contexts], device=device)
         width = int(n.max())
@@ -438,6 +442,8 @@ class VimeLM:
     def extend(self, cache, alive, tokens):
         """Logprobs [A, B, V] after each beam's suffix. tokens [A, B, s]: B suffixes of s tokens for
         context alive[a]; a suffix attends to its context and causally to itself only."""
+        if hasattr(self.model, "predict_extend"):
+            return self.model.predict_extend(cache, alive, tokens)
         m, device = self.model, self.device
         count, beams, size = tokens.shape
         step = max(1, self.QUERY_TOKENS // (beams * size))

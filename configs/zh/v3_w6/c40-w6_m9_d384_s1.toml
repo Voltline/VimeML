@@ -1,0 +1,94 @@
+# zh-v3 Wave-6 stage c40: w6_m9_d384_s1
+stage = "zh-pinyin-s1"
+architecture = "tiny_gpt_zh_v3"
+output_dir = "artifacts/models/v3-w6_m9_d384_s1-c40"
+log_dir = "runs/training/v3-w6_m9_d384_s1-c40"
+arm = "v3-w6_m9_d384_s1-c40"
+
+[initialization]
+mode = "checkpoint"
+checkpoint = "artifacts/models/v3-w6_m9_d384_s1-kd/final.pt"
+checkpoint_sha256 = "4f891d782073712f7ab75b0c3541974c22cbf34ae038a6da8fa9dfc861201704"
+
+[distillation]
+teacher = "artifacts/models/tiny-zh200m-12k-pinyin-pt-d1024/final.pt"
+teacher_sha256 = "90e48fe4cbaeacf5c58774ded243e57d94c86923a51d191555fbbfc7954150f8"
+alpha = 0.5
+temperature = 1.0
+
+[data]
+directory = "artifacts/training-data/zh-pinyin-v2-12k"
+manifest_sha256 = "c449439ba6af405fb4a907c8fcb9e753d4c8eb73428cfe839e9eac0f05cea472"
+mix = { plain = 95, full = 57, mixed = 76, initials = 57, error = 19 }
+
+[[data.extra]]
+directory = "artifacts/training-data/zh-colloq-r1-12k"
+manifest_sha256 = "1dea73995a85433afa37f5289b9fc78df49d183ed2fe6e5bfec24ff8170bc67e"
+mix = { plain = 26, full = 15, mixed = 20, initials = 15, error = 5 }
+
+[[data.extra]]
+directory = "artifacts/training-data/zh-colloq-r2-12k"
+manifest_sha256 = "d23dd329ec875ba51039ba1a90fd62b3522907fe758976b7c15099e02766b4b0"
+mix = { plain = 14, full = 9, mixed = 12, initials = 9, error = 3 }
+
+[[data.extra]]
+directory = "artifacts/training-data/zh-colloq-chat2-12k"
+manifest_sha256 = "3cc52ba13a86356141bc5de37ee09410401d9d03a4e139d4c52cc4545cb0fb04"
+mix = { plain = 25, full = 15, mixed = 20, initials = 15, error = 5 }
+
+[model]
+vocab_size = 12288
+context_length = 128
+d_model = 384
+d_emb = 384
+n_layers = 9
+n_heads = 6
+n_kv_heads = 1
+d_ff = 960
+layer_d_ffs = []
+layer_kinds = []
+kv_sources = []
+conv_kernel = 5
+qkv_conv_kernel = 0
+fast_exit_layer = 0
+fast_exit_weight = 0.3
+fast_self_kl_weight = 0.1
+logit_softcap = 0.0
+rope_theta = 10000.0
+norm_eps = 1e-05
+dropout = 0.0
+mtp_weight = 0.0
+mtp_d_ff = 512
+fused_qkv = true
+fused_ffn = true
+pos_encoding = "rope"
+qk_norm = true
+
+[runtime]
+compile_backbone = true
+
+[training]
+device = "cuda"
+precision = "bf16"
+seed = 20261122
+normalization = "per_kind"
+cpu_threads = 4
+num_workers = 4
+max_steps = 30000
+learning_rate = 0.0001
+min_learning_rate = 1e-05
+warmup_steps = 1000
+weight_decay = 0.1
+beta1 = 0.9
+beta2 = 0.95
+grad_clip = 1.0
+prefix_crop_probability = 0.30
+log_every = 100
+eval_every = 5000
+checkpoint_every = 1000
+keep_every = 15000
+validation_batch = 256
+validation_plain_examples = 8192
+
+[tracking]
+enabled = false

@@ -1,0 +1,23 @@
+# `vimeml-zh-v3` 发布范围
+
+2026-12-29 起草。英文版见 [docs/zh/release-zh-v3-plan.md](../../zh/release-zh-v3-plan.md)。
+
+## 发布模型
+
+`Voltline/vimeml-zh-v3` 发布移动端中文第三代架构 `vimeml-zh-v3-20m`。桌面端 `200M` 与 `800M` 继续沿用 [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2)，不在 `v3` 仓库重复分发。
+
+| 发布名称 | 端 | 参数 | 分词器 | 来源候选 | 默认解码 | 状态 |
+| --- | --- | ---: | --- | --- | --- | --- |
+| `vimeml-zh-v3-20m` | 手机（Core ML INT8 `kvbatch-v5`） | `17,776,896` | `12,288`（同 `v1`/`v2`，`68bd37c4…7e5a`） | `w6_m9_d384_s2-inc`（9L `d=384` 6:1 纯融合 MQA + RoPE + QK-norm，0 `ShortConv`） | `s7_b12_g4`（`cons_s7` 同测，`CONT_ID = 37`） | 待预注册 `r2 test` 与 `Standard blind` 确认通过后上传至 `Voltline/vimeml-zh-v3` |
+
+## 仓库目录与 Core ML 补传分工
+
+- Hugging Face 仓库 `Voltline/vimeml-zh-v3`：`20m/inference/`（FP32 权重 `weights.pt`、`config.json`、`tokenizer.model`、`manifest.json`）、`20m/evaluation/summary.json`、`readings/vime_pinyin.dict.yaml`、`source/`、`infer.py`、`verify_release.py`、`RELEASE.json`、`SHA256SUMS.txt`、`LICENSE`、`LICENSE-EXCEPTION`、`NOTICE.md`。
+- 两个 Mac 构建的 Core ML `INT8 block-32` `.mlpackage` 目录（`20m/coreml/ios18-int8-block32/` 与 `20m/coreml/ios18-int8-block32-kvbatch-v5/`）由本地 macOS 环境通过 `scripts/zh/deployment/build_hf_release_zh_v3_20m.py --attach-coreml` 校验补传。
+- 数据来源、许可与评测隔离口径同 `vimeml-zh-v2-20m`（未新增训练语料）。后续新口语语料增强（`r2.2-native`）在独立验证通过后再作为同架构权重更新评估。
+
+## 发布门槛
+
+1. Mac Core ML `kvbatch-v5` 对齐与 Swift 单测、iPhone 13 Pro 真机 5 项验收（见 [mac-zh-v3-20m.md](mac/mac-zh-v3-20m.md)）——已通过。
+2. 单次预注册 `r2 test`（第三次打开，复用锁定的 `inc-kl-r2`、`rs-p05`、`colloq-c40` 逐条结果）与 `ime-standard-zh-v1-r1` `blind` 确认（见 [confirmation-zh-v3-20m-plan.md](benchmarks/confirmation-zh-v3-20m-plan.md)）——待执行。
+3. `Vime` 在确认通过且仓库发布完成后合入主干。

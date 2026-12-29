@@ -52,6 +52,8 @@ class ModelBatchBackend:
 
     @torch.inference_mode()
     def prefill(self, ids):
+        if hasattr(self.model, "prefill_state"):
+            return self.model.prefill_state(ids)
         if not 1 <= len(ids) <= self.context:
             raise ValueError("Prompt outside the model context")
         m = self.model
@@ -90,6 +92,11 @@ class ModelBatchBackend:
 
     @torch.inference_mode()
     def decode(self, tokens, states):
+        if hasattr(self.model, "decode_state"):
+            logits, new = self.model.decode_state(tokens, states)
+            self.calls += 1
+            self.rows += len(states)
+            return logits, new
         m = self.model
         batch = len(states)
         lengths = [s[0].shape[2] for s in states]

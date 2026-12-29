@@ -1,0 +1,70 @@
+# zh-v3 Wave-6 full-budget pure fused-MQA + RoPE + QK-norm Stage-1 base LM: w6_m9_d384_s1 (100% budget, 844,730 steps)
+stage = "zh-v1.3"
+arm = "12k-fresh-s1"
+architecture = "tiny_gpt_zh_v3"
+output_dir = "artifacts/models/v3-w6_m9_d384_s1-base"
+log_dir = "runs/training/v3-w6_m9_d384_s1-base"
+dataset_sha256 = "03bd8d21cf30b21c160362aa13bddbb47b59ee6657a024df38aa03adc94fec1d"
+
+[initialization]
+mode = "random"
+
+[data_mixture]
+directory = "artifacts/training-data/zh13-12k-fresh-s1-c128"
+
+[model]
+vocab_size = 12288
+context_length = 128
+d_model = 384
+d_emb = 384
+n_layers = 9
+n_heads = 6
+n_kv_heads = 1
+d_ff = 960
+layer_d_ffs = []
+layer_kinds = []
+kv_sources = []
+conv_kernel = 5
+qkv_conv_kernel = 0
+fast_exit_layer = 0
+fast_exit_weight = 0.3
+fast_self_kl_weight = 0.1
+logit_softcap = 0.0
+rope_theta = 10000.0
+norm_eps = 1e-05
+dropout = 0.0
+mtp_weight = 0.0
+mtp_d_ff = 512
+fused_qkv = true
+fused_ffn = true
+pos_encoding = "rope"
+qk_norm = true
+
+[runtime]
+compile_backbone = true
+
+[training]
+device = "cuda"
+precision = "bf16"
+seed = 1591996171
+cpu_threads = 4
+num_workers = 4
+bucket_multiplier = 64
+lm_batch = 512
+lm_microbatch = 512
+smoke_updates = 0
+learning_rate = 0.0006
+min_learning_rate = 0.00006
+warmup_steps = 1000
+weight_decay = 0.1
+beta1 = 0.9
+beta2 = 0.95
+grad_clip = 1.0
+prefix_crop_probability = 0.30
+log_every = 100
+eval_every = 5000
+checkpoint_every = 5000
+validation_batch = 256
+
+[tracking]
+enabled = false
