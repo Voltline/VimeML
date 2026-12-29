@@ -13,7 +13,7 @@
 
 为 Vime 输入法训练的小型因果语言模型。
 
-- **中文**：v2 模型直接从拼音按键生成整句，同时给 librime（雾凇）候选重排、预测下一个词，三件事由同一个模型完成。
+- **中文**：移动端 `vimeml-zh-v3-20m`（9L 6:1 纯融合 MQA，`17.78M` 参数）与桌面端 `vimeml-zh-v2-{200m,800m}` 直接从拼音按键生成整句，同时给 librime（雾凇）候选重排、预测下一个词，三件事由同一个模型完成。
 - **日文**：v6 模型直接从假名读音生成转换结果，并利用左文把 AzooKey 候选和自己生成的候选一起重排。
 - **三语**：`vimeml-multi-v1` 在共享 32,768 词表下提供 `1b`（`1,041.9M`）与蒸馏 `200m`（`202.7M`）桌面 PyTorch 模型，覆盖中文拼音生成/重排/联想、日文假名生成/重排与英文纯 LM 下一词/前缀补全。
 
@@ -25,7 +25,8 @@
 
 | 模型 | 语言 | 参数量 | 用途 | Hugging Face |
 | --- | --- | ---: | --- | --- |
-| **vimeml-zh-v2-20m** | 中文 | 20,036,736 | iPhone：拼音生成、Rime 重排、联想（Core ML INT8） | [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2) `20m/` |
+| **vimeml-zh-v3-20m** | 中文 | 17,776,896 | iPhone/Android：拼音生成、Rime 重排、联想（纯融合 MQA，`s7_b12_g4`，记 `12/13` 守门 2b 偏离） | [Voltline/vimeml-zh-v3](https://huggingface.co/Voltline/vimeml-zh-v3) `20m/` |
+| vimeml-zh-v2-20m | 中文 | 20,036,736 | iPhone：拼音生成、Rime 重排、联想（Core ML INT8）；移动端已由 v3-20m 接替 | [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2) `20m/` |
 | **vimeml-zh-v2-200m** | 中文 | 193,625,088 | 桌面（PyTorch、GPU）：同样三项任务 | [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2) `200m/` |
 | **vimeml-zh-v2-800m** | 中文 | 776,524,928 | 桌面（PyTorch、GPU）：同样三项任务，准确率最高 | [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2) `800m/` |
 | vimeml-tiny-zh-v1 | 中文 | 20,036,736 | iPhone：Rime 重排与联想；Vime 中已由 v2-20m 取代（不作回退） | [Voltline/vimeml-tiny-zh-v1](https://huggingface.co/Voltline/vimeml-tiny-zh-v1) |
@@ -39,6 +40,18 @@
 每个发布包含推理权重（不含优化器状态）、分词器、Core ML 包、冻结的源码副本和聚合评测结果。训练 checkpoint、语料和私有基准文本不公开。
 
 ## 中文
+
+### v3：移动端纯融合 MQA 架构
+
+| 模型 | 平台 | 状态 |
+| --- | --- | --- |
+| `vimeml-zh-v3-20m` | iPhone / Android | 2026-12-29 发布（`w6_m9_d384_s2`，默认 `v3_s7_b12_g4`，`CONT_ID = 37`，记守门 2b 偏离） |
+
+`vimeml-zh-v3-20m`（`tiny_gpt_zh_v3`）采用 9 层、`d_model = d_emb = 384`、6:1 纯融合 MQA（`Q = 6, KV = 1, head_dim = 64`）、SwiGLU `960`、`RoPE`（`theta = 10000`）、分头 `QK-norm`、0 层 `ShortConv`、无 `qkv_conv`、共享输出头与 12,288 词分词器（`17,776,896` 参数，KV 缓存缩小至 `v2-20m` 的 `1/6`）。训练链路为 Stage 1（`zh13-12k-fresh-s2-c128`）→ 200M 蒸馏 → `colloq-c40` → `rs-p05` → `inc-kl`（`4,000` 步，`CONT_ID = 37`）。
+
+2026-12-29 预注册确认（`r2` test 第三次打开及 `ime-standard-zh-v1-r1` blind，[报告](docs/zh-CN/zh/reports/zh-v3-20m-confirmation-20261229/report.md)）：`12 / 13` 项通过（同策略 `v3_cons_s7` 与全量/Standard blind 相关的 `10 / 10` 项全部通过；门控 `v3_s7_b12_g4` 专项 `2 / 3` 通过）。`H1a`（`cons_s7` `Flip ≥1c` 对 `rs-p05`）：`26.98% → 25.19%`（`−1,270`，`−1.79` pt，`p = 5.00e-05`）；`H1b`（`s7_b12_g4` `Flip ≥1c` 对 `rs-p05`）：`−471`（`−0.66` pt，`p = 0.0083`）；新词 `B` 对 `colloq-c40`：`+5.35` pt（`p = 0.0019`）；`Standard blind`：full `94.46%`（`1,365/1,445`，`p ≥ 0.132`），abbrev `35.27%`（`340/964`，`inc-kl-r2` `333`）。发布记录守门 2b 偏离：`v3_s7_b12_g4`（`beam = 12, rescore_top_k = 4`）相对 `inc-kl-r2`（`cons_s7`，`beam = 16`）在线 Top-1 为 `38.41%` 对 `39.94%`（`−1.5287` pt，超出 `−1.50` pt 界值 `0.0287` pt，`p = 0.0125`；拆分为模型容量差 `−0.40` pt 与束宽/重排门控 `−1.13` pt）。
+
+Mac Core ML `kvbatch-v5`（`INT8 block-32`，FP32 计算）上 125 例搜索一致 `124/125`，Swift 4 策略增量一致率 `97.23%`，退格 `20/20`。iPhone 13 Pro（240 题，`zh.pauseDelayMs = 0`）上 `v3_s7_b12_g4` `f150` Top-1 为 `122/240`（`50.83%`，0 冻结掉点；`v2` `120/240`），`e2e p50/p95 = 63.6/109.0 ms`（`−7.0/−10.0 ms`），`13+` 音节 `60.3/95.9 ms`，3×65s `p50` 漂移 `−0.3 ms`，稳态 `phys_footprint` 峰值 `30.17 MiB`（`ΔPeak +19.83 MiB`，较 `v2` `−51.4%`）（[Mac 与 13 Pro 报告](docs/zh-CN/zh/mac/mac-zh-v3-20m.md)、[发布范围](docs/zh-CN/zh/release-zh-v3-plan.md)）。桌面 `200M` 与 `800M` 继续沿用 [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2)。
 
 ### v2：拼音生成整句
 

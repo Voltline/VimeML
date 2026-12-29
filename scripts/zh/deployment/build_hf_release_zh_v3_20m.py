@@ -1151,7 +1151,7 @@ def main() -> None:
         from huggingface_hub import HfApi
 
         api = HfApi(token=token)
-        api.create_repo(repo_id=REPO_ID, repo_type="model", exist_ok=True)
+        api.create_repo(repo_id=REPO_ID, repo_type="model", private=False, exist_ok=True)
         info = api.upload_folder(
             repo_id=REPO_ID,
             repo_type="model",

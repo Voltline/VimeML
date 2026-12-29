@@ -7,11 +7,14 @@
 | 模型 | 参数量 | 用途 | 发布 |
 | --- | ---: | --- | --- |
 | vimeml-tiny-zh-v1 | 20,036,736 | 重排 librime（雾凇）拼音候选、联想；Vime 回退模型 | [Voltline/vimeml-tiny-zh-v1](https://huggingface.co/Voltline/vimeml-tiny-zh-v1) |
-| vimeml-zh-v2-20m | 20,036,736 | 一个模型完成拼音生成整句、Rime 重排和联想；iPhone | [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2) `20m/` |
+| vimeml-zh-v3-20m | 17,776,896 | 第三代移动端纯融合 MQA 模型（默认 `s7_b12_g4`，`CONT_ID = 37`）；iPhone/Android（记守门 2b 偏离） | [Voltline/vimeml-zh-v3](https://huggingface.co/Voltline/vimeml-zh-v3) `20m/` |
+| vimeml-zh-v2-20m | 20,036,736 | 一个模型完成拼音生成整句、Rime 重排和联想；移动端已由 v3-20m 接替 | [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2) `20m/` |
 | vimeml-zh-v2-200m | 193,625,088 | 桌面端（PyTorch）的同样三项任务；公开拼音 test 54.7%，Standard 重排 95.2% | [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2) `200m/` |
 | vimeml-zh-v2-800m | 776,524,928 | 桌面端（PyTorch）；公开拼音 test 63.3%，Standard 重排 95.3% | [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2) `800m/` |
 
-两个 20M 模型形状相同：12,288 词 SentencePiece Unigram、d384、9 层、6 头、SwiGLU 960、RMSNorm、可学习位置、共享输出头、上下文 128。v1 在 FineWeb2 `cmn_Hani` 与 LCCC 上从随机初始化训练；v2-20m 从 v1 出发，依次经过拼音任务训练、200M 逐 token 蒸馏、口语后训练（`colloq-c40`）、新词复用（`rs-p05`）与全量回放 KL 增量稳定化续训（`inc-kl-r2`，`CONT_ID = 37`）。全量生成用读音词典约束的束搜索（每个键位 16 条），再用模型自身的 LM 分数重排前 10（`gen + 1.6 × lm`）；端侧逐键流式生成采用单分支音节共识滑窗（默认 `cons_s7_cb06`）。
+`vimeml-zh-v3-20m`（`w6_m9_d384_s2`，`tiny_gpt_zh_v3`）采用 9 层、`d_model = d_emb = 384`、6:1 纯融合 MQA（`Q = 6, KV = 1, head_dim = 64`）、SwiGLU `960`、`RoPE`、分头 `QK-norm`、0 层 `ShortConv`（`17,776,896` 参数，`CONT_ID = 37`，默认 `v3_s7_b12_g4`）。2026-12-29 确认（`r2` 第三次打开 + `Standard blind`）通过 `12 / 13` 项（非 `g4` `10 / 10` 全过：`H1a` `cons_s7` `Flip ≥1c` `−1.79` pt `p = 5.00e-05`、`H1b` `s7_b12_g4` `Flip ≥1c` `−0.66` pt `p = 0.0083`、新词 `B` 对 `c40` `+5.35` pt、`Standard blind` full `94.46%` / abbrev `35.27%`）；发布记录守门 2b 偏离（`v3_s7_b12_g4` `beam = 12` 对 `inc-kl-r2` `cons_s7` `beam = 16`：`−1.5287` pt vs `−1.50` pt，`p = 0.0125`）。Mac Core ML `kvbatch-v5` 搜索 `124/125`、Swift 增量 `97.23%`（退格 `20/20`）；iPhone 13 Pro `f150` `122/240`（0 冻结掉点）、`e2e p50/p95 = 63.6/109.0 ms`、稳态 `phys_footprint` `30.17 MiB`（较 `v2` `−51.4%`）。详见[发布范围](zh/release-zh-v3-plan.md)与[确认报告](zh/reports/zh-v3-20m-confirmation-20261229/report.md)。
+
+两个 v1/v2 20M 模型形状相同：12,288 词 SentencePiece Unigram、d384、9 层、6 头、SwiGLU 960、RMSNorm、可学习位置、共享输出头、上下文 128。v1 在 FineWeb2 `cmn_Hani` 与 LCCC 上从随机初始化训练；v2-20m 从 v1 出发，依次经过拼音任务训练、200M 逐 token 蒸馏、口语后训练（`colloq-c40`）、新词复用（`rs-p05`）与全量回放 KL 增量稳定化续训（`inc-kl-r2`，`CONT_ID = 37`）。全量生成用读音词典约束的束搜索（每个键位 16 条），再用模型自身的 LM 分数重排前 10（`gen + 1.6 × lm`）；端侧逐键流式生成采用单分支音节共识滑窗（默认 `cons_s7_cb06`）。
 
 按预注册计划的结果：
 

@@ -13,7 +13,7 @@
 
 Compact causal language models for the Vime input method.
 
-- **Chinese.** The v2 models generate sentences directly from pinyin keys, rerank librime (rime-ice) candidates and predict the next phrase. One model does all three jobs.
+- **Chinese.** Mobile `vimeml-zh-v3-20m` (9L 6:1 pure fused MQA, `17.78M` params) and desktop `vimeml-zh-v2-{200m,800m}` generate sentences directly from pinyin keys, rerank librime (rime-ice) candidates and predict the next phrase. One model does all three jobs.
 - **Japanese.** The v6 models generate the conversion directly from a kana reading and rerank AzooKey candidates together with their own, using left context.
 - **Trilingual.** `vimeml-multi-v1` pairs `1b` (`1,041.9M`) and distilled `200m` (`202.7M`) desktop PyTorch models with a shared 32,768-piece vocabulary for Chinese pinyin conversion/reranking/prediction, Japanese kana conversion/reranking, and English pure-LM next-word/prefix completion.
 
@@ -25,7 +25,8 @@ These are custom PyTorch models for input methods. They are not instruction-tune
 
 | Model | Language | Parameters | Use | Hugging Face |
 | --- | --- | ---: | --- | --- |
-| **vimeml-zh-v2-20m** | Chinese | 20,036,736 | iPhone: pinyin generation, Rime rerank, prediction (Core ML INT8) | [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2) `20m/` |
+| **vimeml-zh-v3-20m** | Chinese | 17,776,896 | iPhone/Android: pinyin generation, Rime rerank, prediction (pure MQA, `s7_b12_g4`, recorded `12/13` Guard 2b deviation) | [Voltline/vimeml-zh-v3](https://huggingface.co/Voltline/vimeml-zh-v3) `20m/` |
+| vimeml-zh-v2-20m | Chinese | 20,036,736 | iPhone: pinyin generation, Rime rerank, prediction (Core ML INT8); superseded by v3-20m on mobile | [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2) `20m/` |
 | **vimeml-zh-v2-200m** | Chinese | 193,625,088 | Desktop (PyTorch, GPU): the same three jobs | [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2) `200m/` |
 | **vimeml-zh-v2-800m** | Chinese | 776,524,928 | Desktop (PyTorch, GPU): the same three jobs, most accurate | [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2) `800m/` |
 | vimeml-tiny-zh-v1 | Chinese | 20,036,736 | iPhone: Rime rerank and prediction; replaced by v2-20m in Vime (no fallback) | [Voltline/vimeml-tiny-zh-v1](https://huggingface.co/Voltline/vimeml-tiny-zh-v1) |
@@ -39,6 +40,18 @@ These are custom PyTorch models for input methods. They are not instruction-tune
 Each release holds inference weights (no optimizer state), the tokenizer, Core ML packages, a frozen copy of the source, and aggregate evaluation results. Training checkpoints, corpora and private benchmark text are not published.
 
 ## Chinese
+
+### v3: mobile pure-MQA architecture
+
+| Model | Target | Status |
+| --- | --- | --- |
+| `vimeml-zh-v3-20m` | iPhone / Android | Released 2026-12-29 (`w6_m9_d384_s2`, default `v3_s7_b12_g4`, `CONT_ID = 37`, recorded Guard 2b deviation) |
+
+`vimeml-zh-v3-20m` (`tiny_gpt_zh_v3`) uses 9 layers, `d_model = d_emb = 384`, pure fused 6:1 MQA (`Q = 6, KV = 1, head_dim = 64`), SwiGLU `960`, `RoPE` (`theta = 10000`), per-head `QK-norm`, 0 `ShortConv`, no `qkv_conv`, tied embeddings, and the shared 12,288-piece tokenizer (`17,776,896` parameters, KV cache `1/6` of `v2-20m`). Training follows Stage 1 (`zh13-12k-fresh-s2-c128`) → 200M KD → `colloq-c40` → `rs-p05` → `inc-kl` (`4,000` updates, `CONT_ID = 37`).
+
+Preregistered confirmation (`2026-12-29`, third opening of `r2` test splits plus `ime-standard-zh-v1-r1` blind, [report](docs/zh/reports/zh-v3-20m-confirmation-20261229/report.md)): `12 / 13` checks passed (`10 / 10` non-`g4` checks covering same-policy `v3_cons_s7`, full decode, new-word reuse, and Standard blind passed; `2 / 3` `v3_s7_b12_g4` checks passed). `H1a` (`cons_s7` `Flip ≥1c` vs `rs-p05`): `26.98% → 25.19%` (`−1,270`, `−1.79` pt, `p = 5.00e-05`); `H1b` (`s7_b12_g4` `Flip ≥1c` vs `rs-p05`): `−471` (`−0.66` pt, `p = 0.0083`); `newword B` vs `colloq-c40`: `+5.35` pt (`p = 0.0019`); `Standard blind`: `94.46%` full (`1,365/1,445`, `p ≥ 0.132`) and `35.27%` abbrev (`340/964`, `inc-kl-r2` `333`). Shipped with a recorded Guard 2b deviation on `v3_s7_b12_g4` (`beam = 12, rescore_top_k = 4`) vs `inc-kl-r2` (`cons_s7`, `beam = 16`): `38.41%` vs `39.94%` (`−1.5287` pt vs `−1.50` pt margin, `p = 0.0125`; decomposed into `−0.40` pt model capacity and `−1.13` pt beam/rescore gating).
+
+On Mac Core ML `kvbatch-v5` (`INT8 block-32`, FP32 compute), `search` matches FP32 on `124/125` cases, Swift 4-strategy incremental agreement is `97.23%`, and backspace rollback is `20/20`. On iPhone 13 Pro (`240` items, `zh.pauseDelayMs = 0`), `v3_s7_b12_g4` scores `122/240` (`50.83%`, `0` freeze drop vs `v2` `120/240`), `e2e p50/p95 = 63.6/109.0 ms` (`−7.0/−10.0 ms`), `13+` syllable `p50/p95 = 60.3/95.9 ms`, 3×65s `p50` drift `−0.3 ms`, and steady `phys_footprint` peaks at `30.17 MiB` (`ΔPeak +19.83 MiB`, `−51.4%` vs `v2`) ([Mac & 13 Pro report](docs/zh/mac/mac-zh-v3-20m.md), [release scope](docs/zh/release-zh-v3-plan.md)). Desktop `200M` and `800M` remain in [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2).
 
 ### v2: pinyin to sentence
 

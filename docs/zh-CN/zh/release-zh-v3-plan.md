@@ -8,7 +8,7 @@
 
 | 发布名称 | 端 | 参数 | 分词器 | 来源候选 | 默认解码 | 状态 |
 | --- | --- | ---: | --- | --- | --- | --- |
-| `vimeml-zh-v3-20m` | 手机（Core ML INT8 `kvbatch-v5`） | `17,776,896` | `12,288`（同 `v1`/`v2`，`68bd37c4…7e5a`） | `w6_m9_d384_s2-inc`（9L `d=384` 6:1 纯融合 MQA + RoPE + QK-norm，0 `ShortConv`） | `s7_b12_g4`（`cons_s7` 同测，`CONT_ID = 37`） | `r2 test` 与 `Standard blind` `12/13` 通过（`cons_s7` 等 `10/10` 全过，`s7_b12_g4` 守门 2b `−1.5287` vs `−1.50` pt）；发布策略 / Wave 7 待定 |
+| `vimeml-zh-v3-20m` | 手机（Core ML INT8 `kvbatch-v5`） | `17,776,896` | `12,288`（同 `v1`/`v2`，`68bd37c4…7e5a`） | `w6_m9_d384_s2-inc`（9L `d=384` 6:1 纯融合 MQA + RoPE + QK-norm，0 `ShortConv`） | `v3_s7_b12_g4`（`cons_s7` 同测，`CONT_ID = 37`） | 2026-12-29 按记偏离发布至 `Voltline/vimeml-zh-v3`（`12/13`，`10/10` 非 `g4` 全过，守门 2b `−1.5287` vs `−1.50` pt） |
 
 ## 仓库目录与 Core ML 补传分工
 
@@ -20,4 +20,4 @@
 
 1. Mac Core ML `kvbatch-v5` 对齐与 Swift 单测、iPhone 13 Pro 真机 5 项验收（见 [mac-zh-v3-20m.md](mac/mac-zh-v3-20m.md)）——已通过。
 2. 单次预注册 `r2 test`（第三次打开，复用锁定的 `inc-kl-r2`、`rs-p05`、`colloq-c40` 逐条结果）与 `ime-standard-zh-v1-r1` `blind` 确认（[计划](benchmarks/confirmation-zh-v3-20m-plan.md) / [结果](reports/zh-v3-20m-confirmation-20261229/report.md)）——`12 / 13` 项通过（同策略 `v3_cons_s7` 与全量/Standard blind 的 `10 / 10` 项全部通过；门控 `v3_s7_b12_g4` 守门 2b `−1.5287` vs `−1.50` pt，严格 `decision.passed = false`）。
-3. 发布构建脚本已就绪（`scripts/zh/deployment/build_hf_release_zh_v3_20m.py`，支持 `--default-policy {v3_cons_s7,v3_s7_b12_g4}`、`--allow-cons-s7-pass`、`--ship-g4-deviation` 与 Mac `--attach-coreml`）；待确认是否等待 Wave 7（`19.1M–20.0M` 容量补回）或先行发布，再上传 `Voltline/vimeml-zh-v3` 并合入 `Vime` 主干。
+3. 2026-12-29 按记录偏离方案（`--default-policy v3_s7_b12_g4 --ship-g4-deviation`，因 iOS/Android 已接入 `s7_b12_g4` 且后续 Wave 7 可原地更新）发布至 `Voltline/vimeml-zh-v3`；两个 Mac Core ML `.mlpackage` 由本地 macOS 通过 `scripts/zh/deployment/build_hf_release_zh_v3_20m.py --attach-coreml` 补传。
