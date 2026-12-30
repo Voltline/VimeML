@@ -55,3 +55,7 @@
 - 描述性指标（不入判定）：相对 `v3-s2` `v3_cons_s7` 与 `inc-kl-r2` `cons_s7` 的配对比较、按 `full / mixed / initials` 分拆表、`Flip ≥2c`、`A→B→A`、门控 `rescore` 跳过率，以及种子 1（`w6_m9_d384_s1`）`v3_s7_b12to8_g4` vs `v3_s7_b12_g4` 复现对照。
 - 预检（打开 `test` 之前）：校验计划与代码已提交且未修改、全部登记 SHA256 一致；验证 `CONT_ID == 37` 与黄金固件 `144/144` 轨迹 / `20/20` 退格零偏差（确保 `tail_beam = 0` 完全向后兼容）；在 `V3_FIXTURES` 开发轨迹上验证 `v3_s7_b12to8_g4` 相对 `v3_s7_b12_g4` 的 `decode_rows` 降幅 `>= 20.0%`，并验证 `v3_s7_b12to8_g4` 下 `SnapshotStackDecoder` 退格自洽 `10/10`。
 - 打开 `test` 前写入 `outputs/benchmarks/zh-v3-b12to8-confirmation/consumption.json`；结果文件仅保存汇总数字、标志位与簇 ID，不保存任何 `test` 句子或候选文本；只运行一次。
+
+## 确认结果（2026-12-30，`run-01`）
+
+见[确认报告](../reports/zh-v3-b12to8-confirmation-20261230/report.md)（`summary.json` SHA256 `1d1696d9…ad79`，`descriptive.json` SHA256 `0da440d3…d5b0`）：**`5 / 6` 项检查通过**（H1a `mean_rows_key` `−25.97%`、H1b 较 `rs-p05` `Flip ≥1c` `−634` `p = 0.00035`、守门 1b `−0.2548 >= −0.50` pt、守门 2 较 `b12_g4` `Flip ≥1c` `−163` `p = 5.00e-05`、守门 3 较 `rs-p05` Top-1 `−1.0403` pt `p = 0.0994` 均通过）。唯一未过项为守门 1a（`v3_s7_b12to8_g4` 较 `v3_s7_b12_g4` 终局 Top-1 `−0.2548` pt，`+2/−14`，`p = 0.0231`），严格 `decision.passed = false`。`ime-pinyin-zh-colloq-v1-r2` `test` 现记为已打开 4 次（`public-r2` 与 `newword` 保持 3 次）。
