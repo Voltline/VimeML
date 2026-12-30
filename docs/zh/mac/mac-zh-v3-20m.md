@@ -36,3 +36,18 @@ Single Release build (`zh.pauseDelayMs = 0`, `cont_id = 37`), round-robin across
 ## Selection
 
 `w6_m9_d384_s2` + `s7_b12_g4` beats both deployed `v2` and `w6_m10_d320_s1` across device Top-1, latency (`p50 −7.0 ms`, `p95 −10.0 ms`), long-sentence capping, steady-state memory peak (`−21.08 MiB`, `−51.4%`), thermal drift, and `124/125` INT8 alignment. It advances as the sole `vimeml-zh-v3-20m` candidate to preregistered `r2 test` and `Standard blind` confirmation.
+
+## Decaying-Beam `v3_s7_b12to8_g4` Paired Device Check (2026-12-30)
+
+With the published `w6_m9_d384_s2` weights frozen and unchanged, shrinking the search beam from `12` to `8` after the first expansion step (`tail_beam = 8`, `rescore_top_k = 4`, `rescore_skip_margin = 3.5`) yields:
+
+- **Mac Core ML BNNS `p48` (`scored_step_b12 -> b8`)**: `2.94 -> 2.64 ms` (`2.54 ms` at `p80`, about `10%–14%` faster).
+- **iPhone 13 Pro 240-item `f150` paired (`s7_b12_g4 -> s7_b12to8_g4`)**:
+  - `rows/key`: `76.6 -> 56.0` (`−26.9%`);
+  - `e2e p50 / p95`: `65.2 / 114.4 -> 63.4 / 111.7 ms` (`−1.8 / −2.7 ms`);
+  - cold `c20`: `59.5 -> 57.8 ms`;
+  - `>100 ms / >150 ms` mutation rate: `10.9% -> 9.6%` / `0.3% -> 0.2%`;
+  - 240-item Top-1: `122 -> 120/240` (`+0/−2`, `p = 0.500`);
+  - 3×65s thermal R3: `65.1 / 102.2 ms`, `ΔPeak`: `19.38 MiB`, backspace rollback: `20/20`.
+
+This policy adds zero package size or memory overhead and only affects online sliding-window search; it advances to a single-shot preregistered confirmation on `ime-pinyin-zh-colloq-v1-r2` `test` ([confirmation-zh-v3-b12to8-plan.md](../benchmarks/confirmation-zh-v3-b12to8-plan.md)).

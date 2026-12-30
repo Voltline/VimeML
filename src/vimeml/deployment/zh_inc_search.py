@@ -272,6 +272,7 @@ def search_step(
     free_keep: int = 2,
     prefill_ext_override: int | None = None,
     cont_bias: float = 0.0,
+    tail_beam: int = 0,
 ) -> tuple[list[tuple[str, float, tuple[int, ...]]], dict[str, int]]:
     """Single keystroke constrained search with end_mode and optional warm-beam pruning."""
     stats = {"prefill_toks": 0, "decode_calls": 0, "decode_rows": 0}
@@ -314,6 +315,7 @@ def search_step(
             buckets.setdefault(end, []).append((toks, st, tids, values))
 
     def best(chunks, pos: int):
+        eff_beam = tail_beam if (tail_beam > 0 and any(len(c[0]) >= 1 for c in chunks)) else beam
         values = np.concatenate([c[3] for c in chunks]) if len(chunks) > 1 else chunks[0][3]
         owner = np.repeat(np.arange(len(chunks)), [len(c[2]) for c in chunks])
         start = np.cumsum([0] + [len(c[2]) for c in chunks])
@@ -322,8 +324,8 @@ def search_step(
         use_warm = bool(warm_prefixes) and pos <= warm_tail_pos
         if not use_warm:
             kept, seen = [], set()
-            for lo in range(0, len(order), 4 * beam):
-                for i in order[lo:lo + 4 * beam].tolist():
+            for lo in range(0, len(order), 4 * eff_beam):
+                for i in order[lo:lo + 4 * eff_beam].tolist():
                     c = int(owner[i])
                     toks, st, tids, _ = chunks[c]
                     tid = tids[i - int(start[c])]
@@ -331,13 +333,13 @@ def search_step(
                     if child not in seen:
                         seen.add(child)
                         kept.append((child, float(values[i]), st, tid))
-                        if len(kept) == beam:
+                        if len(kept) == eff_beam:
                             return kept
             return kept
 
         warm_kept, free_kept, seen = [], [], set()
         limit = warm_keep + free_keep
-        max_scan = min(len(order), 8 * beam)
+        max_scan = min(len(order), 8 * eff_beam)
         for i in order[:max_scan].tolist():
             c = int(owner[i])
             toks, st, tids, _ = chunks[c]
@@ -355,7 +357,7 @@ def search_step(
                 break
         merged = warm_kept + free_kept
         merged.sort(key=lambda x: -x[1])
-        return merged[:beam]
+        return merged[:eff_beam]
 
     expand((), 0.0, root_lp, state, 0)
     for pos in range(1, n + 1):
@@ -409,6 +411,7 @@ class PolicyConfig:
     max_ctx_branches: int = 1
     rescore_top_k: int = 0
     rescore_skip_margin: float = 0.0
+    tail_beam: int = 0
 
 
 POLICIES: dict[str, PolicyConfig] = {
@@ -468,6 +471,23 @@ POLICIES: dict[str, PolicyConfig] = {
         end_mode="cont_or_eos",
         cont_bias=-0.6,
         beam=12,
+        max_active_syls=7,
+        min_lookahead_syls=3,
+        commit_margin=0.8,
+        allow_forced_commit=False,
+        warm_beam=True,
+        warm_tail_syls=3,
+        hysteresis_eta=0.6,
+        rescore_top_k=4,
+        rescore_skip_margin=3.5,
+    ),
+    "inc_kl_r2_cons_s7_b12to8_g4": PolicyConfig(
+        name="inc_kl_r2_cons_s7_b12to8_g4",
+        mode="task",
+        end_mode="cont_or_eos",
+        cont_bias=-0.6,
+        beam=12,
+        tail_beam=8,
         max_active_syls=7,
         min_lookahead_syls=3,
         commit_margin=0.8,
@@ -571,6 +591,23 @@ POLICIES: dict[str, PolicyConfig] = {
         end_mode="cont_or_eos",
         cont_bias=-0.6,
         beam=12,
+        max_active_syls=7,
+        min_lookahead_syls=3,
+        commit_margin=0.8,
+        allow_forced_commit=False,
+        warm_beam=True,
+        warm_tail_syls=3,
+        hysteresis_eta=0.6,
+        rescore_top_k=4,
+        rescore_skip_margin=3.5,
+    ),
+    "v3_s7_b12to8_g4": PolicyConfig(
+        name="v3_s7_b12to8_g4",
+        mode="task",
+        end_mode="cont_or_eos",
+        cont_bias=-0.6,
+        beam=12,
+        tail_beam=8,
         max_active_syls=7,
         min_lookahead_syls=3,
         commit_margin=0.8,
@@ -755,6 +792,7 @@ class TrajectoryDecoder:
             warm_tail_pos=warm_tail_pos,
             prefill_ext_override=prefill_ext,
             cont_bias=pol.cont_bias,
+            tail_beam=pol.tail_beam,
         )
         stats["prefill_toks"] = s_st["prefill_toks"]
         stats["decode_calls"] = s_st["decode_calls"]
