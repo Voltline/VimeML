@@ -38,6 +38,7 @@ Primary documents are English; [Chinese documentation](zh-CN/index.md) mirrors t
 
 | Document | Scope |
 | --- | --- |
+| [Vime Input Trust Model](zh/benchmarks/input-trust.md) | User decisions, dynamic trust, candidate timing, completion costs and offline replay with v2 20M |
 | [Standard Chinese IME benchmark](zh/benchmarks/standard-ime-zh.md) | CrossWOZ/RiSAWOZ/KdConv, 2,901 items, full and abbreviated pinyin tracks, librime + rime-ice candidate pools |
 | [Public pinyin-generation test set ime-pinyin-zh-v1](zh/benchmarks/pinyin-ime-zh.md) | Frozen 2026-11-14: CrossWOZ, RiSAWOZ, KdConv, CPED; 578/576 sentences, full, mixed and all-initials keys; screened against export-r1; test held back |
 | [Prediction benchmark ime-predict-zh-v1](zh/benchmarks/predict-ime-zh.md) | Frozen 2026-11-11: CrossWOZ, RiSAWOZ, KdConv, CPED, 1,200 dialogues each; blind closed |

@@ -28,6 +28,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [Vime 输入信任度模型](zh/benchmarks/input-trust.md) | 用户决策、动态信任、候选展示时序、输入耗时分解与 v2 20M 离线回放 |
 | [Standard 中文 IME 基准](zh/benchmarks/standard-ime-zh.md) | CrossWOZ/RiSAWOZ/KdConv 2,901 条，全拼与简拼两轨，librime + rime-ice 候选池；AI 专家审核加人工抽查，blind 未开启 |
 | [公开拼音生成测试集 ime-pinyin-zh-v1](zh/benchmarks/pinyin-ime-zh.md) | 2026-11-14 冻结：CrossWOZ、RiSAWOZ、KdConv、CPED；578/576 句，全拼、混合简拼、全首字母三类按键；已与 export-r1 查重；test 暂不读取 |
 | [中文联想基准 ime-predict-zh-v1](zh/benchmarks/predict-ime-zh.md) | 2026-11-11 冻结：CrossWOZ、RiSAWOZ、KdConv、CPED 各 1,200 段对话；每个 split 下一词 7,200 题、省键 6,000 条左右发言、前缀补全 2,400 题；blind 关闭 |
