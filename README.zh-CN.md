@@ -14,7 +14,7 @@
 为 Vime 输入法训练的小型因果语言模型。
 
 - **中文**：移动端 `vimeml-zh-v3-20m`（9L 6:1 纯融合 MQA，`17.78M` 参数）与桌面端 `vimeml-zh-v2-{200m,800m}` 直接从拼音按键生成整句，同时给 librime（雾凇）候选重排、预测下一个词，三件事由同一个模型完成。
-- **日文**：v6 模型直接从假名读音生成转换结果，并利用左文把 AzooKey 候选和自己生成的候选一起重排。
+- **日文**：移动端 `vimeml-ja-v7-20m`（8L 6:1 纯融合 MQA，`16.33M` 参数，`kvbatch-v5` / `VML2`）与桌面端 `vimeml-ja-v6-200m` 直接从假名读音生成转换结果，并利用左文把 AzooKey 候选和自己生成的候选一起重排。
 - **三语**：`vimeml-multi-v1` 在共享 32,768 词表下提供 `1b`（`1,041.9M`）与蒸馏 `200m`（`202.7M`）桌面 PyTorch 模型，覆盖中文拼音生成/重排/联想、日文假名生成/重排与英文纯 LM 下一词/前缀补全。
 
 这些是输入法专用的自定义 PyTorch 模型，不是指令微调助手，也不接入 Transformers `AutoModel`。
@@ -30,7 +30,9 @@
 | **vimeml-zh-v2-200m** | 中文 | 193,625,088 | 桌面（PyTorch、GPU）：同样三项任务 | [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2) `200m/` |
 | **vimeml-zh-v2-800m** | 中文 | 776,524,928 | 桌面（PyTorch、GPU）：同样三项任务，准确率最高 | [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2) `800m/` |
 | vimeml-tiny-zh-v1 | 中文 | 20,036,736 | iPhone：Rime 重排与联想；Vime 中已由 v2-20m 取代（不作回退） | [Voltline/vimeml-tiny-zh-v1](https://huggingface.co/Voltline/vimeml-tiny-zh-v1) |
-| **vimeml-ja-v6-20m** | 日文 | 20,036,736 | iPhone：假名生成与 AzooKey 重排（Core ML INT8） | [Voltline/vimeml-ja-v6](https://huggingface.co/Voltline/vimeml-ja-v6) `20m/` |
+| **vimeml-ja-v7-20m** | 日文 | 16,326,016 | iPhone：假名生成与 AzooKey 重排（纯融合 MQA `kvbatch-v5` / `VML2`） | [Voltline/vimeml-ja-v7](https://huggingface.co/Voltline/vimeml-ja-v7) `20m/` |
+| vimeml-ja-v6-20m | 日文 | 20,036,736 | iPhone：假名生成与 AzooKey 重排（Core ML INT8）；移动端已由 v7-20m 接替 | [Voltline/vimeml-ja-v6](https://huggingface.co/Voltline/vimeml-ja-v6) `20m/` |
+| **vimeml-ja-v6-200m** | 日文 | 193,625,088 | 桌面（PyTorch、GPU）：假名生成与 AzooKey 重排 | [Voltline/vimeml-ja-v6](https://huggingface.co/Voltline/vimeml-ja-v6) `200m/` |
 | V4.2 | 日文 | 15,070,848 | iPhone：AzooKey 重排；Vime 中已由 v6-20m 取代（不作回退） | [Voltline/vimeml-tiny-ja-v4.2](https://huggingface.co/Voltline/vimeml-tiny-ja-v4.2) |
 | V2.1 | 日文 | 12,537,920 | 上一部署版本 | [Voltline/vimeml-tiny-ja-v2.1](https://huggingface.co/Voltline/vimeml-tiny-ja-v2.1) |
 | **vimeml-multi-v1-1b** | 中 / 日 / 英 | 1,041,855,232 | 桌面（PyTorch）：中文拼音、日文假名、英文联想与前缀补全 | [Voltline/vimeml-multi-v1](https://huggingface.co/Voltline/vimeml-multi-v1) `1b/` |
@@ -96,6 +98,14 @@ v2 都沿用 v1 的 12,288 词分词器。提示由光标前的文本（最多 6
 预注册的对 Rime 确认通过（+329/−19，p = 3.6e-74）。报告：[实验计划](docs/zh-CN/zh/training/training-zh-v1-plan.md)、[训练记录](docs/zh-CN/zh/reports/zh-v1-20261110/training.md)、[blind 与对照基线](docs/zh-CN/zh/reports/zh-v1-20261111/blind-and-baselines.md)、[iOS 发布](docs/zh-CN/zh/reports/zh-v1-20261111/ios-release.md)。
 
 ## 日文
+
+### v7：移动端纯融合 MQA 架构
+
+| 模型 | 目标 | 状态 |
+| --- | --- | --- |
+| `vimeml-ja-v7-20m` | iPhone / 移动端 | 2027-01-01 确认通过（`jv7_m8_d384_s1-c40`，`kvbatch-v5` / `VML2`） |
+
+`vimeml-ja-v7-20m`（`tiny_gpt_zh_v3`）将移动端日文生成与 AzooKey 重排迁移至 8 层、`d_model = d_emb = 384`、6:1 纯融合 MQA（`Q = 6, KV = 1, head_dim = 64`）、SwiGLU `960`、`RoPE`、分头 `QK-norm`、0 层 `ShortConv`（`16,326,016` 参数），与中文 `vimeml-zh-v3-20m` 统一收口至 `kvbatch-v5` / `VML2`。2027-01-01 预注册确认（`ime-kana-ja-v1` 与 `ime-kana-ja-colloq-v1` test 第三次打开，[报告](docs/zh-CN/ja/reports/ja-v7-20m-confirmation-20270101/report.md)）：`H1` 通过（kana 宽松 Top-1 `510 → 526/600`，`+16`，`p = 0.0231`），两项 `v6-20m` 守门均通过（kana `−2`，`p = 0.7949`，严格 Top-1 `+9` `73.17% vs 71.67%`；colloq `+1`，`p = 1.0`），`H2` 未通过（不声称准确率超越 `v6-20m`），0 回退。iPhone 13 Pro 上 `rerank` `p50` 降 `14.0%`（`33.70 → 28.97 ms`），`generateAndMerge` `p50` 降 `18.3%`（`158.56 → 129.49 ms`），`ΔPeak` 降 `13.2 MiB`（`−27.1%`），3×65s `100% <= 60 ms`（[Mac 与真机报告](docs/zh-CN/ja/mac/mac-ja-v7-20m.md)）。桌面端 `200M` 继续沿用 [Voltline/vimeml-ja-v6](https://huggingface.co/Voltline/vimeml-ja-v6)。
 
 ### v6：假名直接生成
 

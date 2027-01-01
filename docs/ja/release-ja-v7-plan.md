@@ -6,7 +6,7 @@ Drafted 2027-01-01. `Voltline/vimeml-ja-v7` ships the next-generation mobile Jap
 
 | Release | Target | Params | Tokenizer | Source | Runtime contract | Status |
 | --- | --- | ---: | --- | --- | --- | --- |
-| `vimeml-ja-v7-20m` | phone (Core ML INT8 `kvbatch-v5` / `VML2`) | `16,326,016` | `12,288` (same as `v6`, `61d71460…aa53`) | `jv7_m8_d384_s1-c40` (8L `d=384` 6:1 pure fused MQA + `RoPE` + `QK-norm`, 0 `ShortConv`) | `kvbatch-v5` (`kv_layers = 8`, `kv_heads = 1`, `head_dim = 64`, `conv_layers = 0`, `has_qkv_conv = false`) | Mac & iPhone 13 Pro passed; awaiting preregistered `test` confirmation |
+| `vimeml-ja-v7-20m` | phone (Core ML INT8 `kvbatch-v5` / `VML2`) | `16,326,016` | `12,288` (same as `v6`, `61d71460…aa53`) | `jv7_m8_d384_s1-c40` (8L `d=384` 6:1 pure fused MQA + `RoPE` + `QK-norm`, 0 `ShortConv`) | `kvbatch-v5` (`kv_layers = 8`, `kv_heads = 1`, `head_dim = 64`, `conv_layers = 0`, `has_qkv_conv = false`) | Test confirmation passed 2027-01-01 (awaiting HF upload & local Core ML attach) |
 
 ## Repository layout and Core ML attachment
 
@@ -18,4 +18,4 @@ Drafted 2027-01-01. `Voltline/vimeml-ja-v7` ships the next-generation mobile Jap
 
 1. Wave 1 development and `kvbatch-v5` parity ([training record](training/training-ja-v7-20m-plan.md)) — passed (`jv7_m8_d384_s1`: kana `534/447`, colloq `539/457`, Standard `520/728`).
 2. Mac Core ML `kvbatch-v5` (`fp32kv`) and iPhone 13 Pro paired evaluation ([report](mac/mac-ja-v7-20m.md)) — passed (`rerank -14.0%`, `generateAndMerge -18.3%`, `ΔPeak 35.5 MiB` `-27.1%`, 3×65s `100% <= 60 ms`, `.mlmodelc` `18.74 MiB`).
-3. Single preregistered `ime-kana-ja-v1` & `ime-kana-ja-colloq-v1` `test` confirmation ([plan](benchmarks/confirmation-ja-v7-20m-plan.md)) — pending.
+3. Single preregistered `ime-kana-ja-v1` & `ime-kana-ja-colloq-v1` `test` confirmation ([plan](benchmarks/confirmation-ja-v7-20m-plan.md), [report](reports/ja-v7-20m-confirmation-20270101/report.md)) — passed (2027-01-01, `H1` `+16` `p=0.0231`, `v6-20m` guards kana `−2` / colloq `+1`, `H2` not met, `0` fallbacks).

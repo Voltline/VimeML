@@ -2,7 +2,7 @@
 
 [English version](../../../ja/benchmarks/confirmation-ja-v7-20m-plan.md)
 
-2027-01-01 起草。本计划和执行代码提交后才算注册；提交之前，`jv7_m8_d384_s1-c40` 不在 `ime-kana-ja-v1` 和 `ime-kana-ja-colloq-v1` 的 test 上运行。发布门槛的原则见 [v7 发布范围](../release-ja-v7-plan.md#发布门槛)，本计划给出具体的检验。
+2027-01-01 起草并执行完成（提交 `f8d2719`，结果见[确认报告](../reports/ja-v7-20m-confirmation-20270101/report.md)：`H1` `+16` `p=0.0231`，两项 `c40` 守门通过，`H2` 未通过，`passed = true`，`0` 回退）。以下为注册原文。
 
 执行入口是 [confirm_ja_v7_20m.py](../../../../scripts/ja/benchmarks/confirm_ja_v7_20m.py)，所有固定项都写在 [ja_v7_20m_confirm.py](../../../../src/vimeml/benchmarks/ja_v7_20m_confirm.py) 中。搜索、合并和评分与 [v6-20m 确认](confirmation-ja-gen-plan.md)和 [v6-200m 确认](confirmation-ja-v6-200m-plan.md)完全相同（`kana_gen_ja.evaluate_arm`，常量取自 `ja_gen_confirm`）。
 

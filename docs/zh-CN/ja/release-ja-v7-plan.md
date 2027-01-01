@@ -8,7 +8,7 @@
 
 | 发布名称 | 端 | 参数 | 分词器 | 来源候选 | 推理接口 | 状态 |
 | --- | --- | ---: | --- | --- | --- | --- |
-| `vimeml-ja-v7-20m` | 手机（Core ML INT8 `kvbatch-v5` / `VML2`） | `16,326,016` | `12,288`（同 `v6`，`61d71460…aa53`） | `jv7_m8_d384_s1-c40`（8L `d=384` 6:1 纯融合 MQA + `RoPE` + `QK-norm`，0 `ShortConv`） | `kvbatch-v5`（`kv_layers = 8`, `kv_heads = 1`, `head_dim = 64`, `conv_layers = 0`, `has_qkv_conv = false`） | Mac & iPhone 13 Pro 已通过，待预注册 `test` 确认 |
+| `vimeml-ja-v7-20m` | 手机（Core ML INT8 `kvbatch-v5` / `VML2`） | `16,326,016` | `12,288`（同 `v6`，`61d71460…aa53`） | `jv7_m8_d384_s1-c40`（8L `d=384` 6:1 纯融合 MQA + `RoPE` + `QK-norm`，0 `ShortConv`） | `kvbatch-v5`（`kv_layers = 8`, `kv_heads = 1`, `head_dim = 64`, `conv_layers = 0`, `has_qkv_conv = false`） | 2027-01-01 预注册 `test` 确认通过（待 HF 上传及本地 Core ML 补传） |
 
 ## 仓库目录与 Core ML 补传分工
 
@@ -20,4 +20,4 @@
 
 1. Wave 1 开发集与 `kvbatch-v5` 校验（[训练记录](training/training-ja-v7-20m-plan.md)）——已通过（`jv7_m8_d384_s1`：kana `534/447`、colloq `539/457`、Standard `520/728`）。
 2. Mac Core ML `kvbatch-v5`（`fp32kv`）与 iPhone 13 Pro 真机配对验收（[报告](mac/mac-ja-v7-20m.md)）——已通过（`rerank -14.0%`、`generateAndMerge -18.3%`、`ΔPeak 35.5 MiB` `-27.1%`、3×65s `100% <= 60 ms`、`.mlmodelc` `18.74 MiB`）。
-3. 单次预注册 `ime-kana-ja-v1` & `ime-kana-ja-colloq-v1` `test` 确认（[计划](benchmarks/confirmation-ja-v7-20m-plan.md)）——待执行。
+3. 单次预注册 `ime-kana-ja-v1` & `ime-kana-ja-colloq-v1` `test` 确认（[计划](benchmarks/confirmation-ja-v7-20m-plan.md)、[报告](reports/ja-v7-20m-confirmation-20270101/report.md)）——已通过（2027-01-01，`H1` `+16` `p=0.0231`，`v6-20m` 守门 kana `−2` / colloq `+1`，`H2` 未通过，`0` 回退）。

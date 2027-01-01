@@ -25,7 +25,7 @@ Core ML 包为 INT8 block32、FP32 计算、CPU_ONLY、iOS 18；`inc-kl-r2` 批�
 
 ## 日文模型
 
-公开版本为[V1](https://huggingface.co/Voltline/vimeml-tiny-ja-v1)、[V2.1](https://huggingface.co/Voltline/vimeml-tiny-ja-v2.1)与研究发布[V4.2](https://huggingface.co/Voltline/vimeml-tiny-ja-v4.2)；V2.0、V3 A/B、V4-B、V4.1、V4.3、V5为实验checkpoint。V4.2为部署版本，V2.1为上一部署版本。
+公开版本为[V1](https://huggingface.co/Voltline/vimeml-tiny-ja-v1)、[V2.1](https://huggingface.co/Voltline/vimeml-tiny-ja-v2.1)、研究发布[V4.2](https://huggingface.co/Voltline/vimeml-tiny-ja-v4.2)、[vimeml-ja-v6](https://huggingface.co/Voltline/vimeml-ja-v6)（`20m/` 与桌面 `200m/`）及移动端 [vimeml-ja-v7](https://huggingface.co/Voltline/vimeml-ja-v7)（`20m/`）；V2.0、V3 A/B、V4-B、V4.1、V4.3、V5为实验checkpoint。`vimeml-ja-v7-20m`（`jv7_m8_d384_s1-c40`，8L `d=384` `Q=6/KV=1` 纯融合 MQA，`16,326,016` 参数，`kvbatch-v5` / `VML2`）已于 2027-01-01 通过预注册 test 确认（`H1` 对 V4.2 `+16`，`p = 0.0231`；`v6-20m` 守门 kana `−2` / colloq `+1`；`H2` 未通过；0 回退，见[确认报告](ja/reports/ja-v7-20m-confirmation-20270101/report.md)），用于在移动端接替 `vimeml-ja-v6-20m`；桌面端 `200M` 沿用 `Voltline/vimeml-ja-v6`。
 
 ### 架构与用途
 

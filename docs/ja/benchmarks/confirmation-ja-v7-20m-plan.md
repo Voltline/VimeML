@@ -2,7 +2,7 @@
 
 > [Chinese version](../../zh-CN/ja/benchmarks/confirmation-ja-v7-20m-plan.md) (reference text)
 
-Drafted 2027-01-01. The plan counts as registered only once it and the execution code are committed; until then `jv7_m8_d384_s1-c40` is not run on the `ime-kana-ja-v1` or `ime-kana-ja-colloq-v1` test split. Release gate principles are in the [v7 release scope](../release-ja-v7-plan.md#release-gates).
+Drafted and executed 2027-01-01 (commit `f8d2719`; see [confirmation report](../reports/ja-v7-20m-confirmation-20270101/report.md): `H1` `+16` `p=0.0231`, both `c40` guards passed, `H2` not met, `passed = true`, `0` fallbacks). Preregistered plan text preserved below.
 
 The entry point is [confirm_ja_v7_20m.py](../../../scripts/ja/benchmarks/confirm_ja_v7_20m.py), with fixed constants in [ja_v7_20m_confirm.py](../../../src/vimeml/benchmarks/ja_v7_20m_confirm.py). Search, merging and scoring match the [v6-20m](confirmation-ja-gen-plan.md) and [v6-200m](confirmation-ja-v6-200m-plan.md) confirmations (`kana_gen_ja.evaluate_arm`, constants from `ja_gen_confirm`).
 

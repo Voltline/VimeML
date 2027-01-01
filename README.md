@@ -14,7 +14,7 @@
 Compact causal language models for the Vime input method.
 
 - **Chinese.** Mobile `vimeml-zh-v3-20m` (9L 6:1 pure fused MQA, `17.78M` params) and desktop `vimeml-zh-v2-{200m,800m}` generate sentences directly from pinyin keys, rerank librime (rime-ice) candidates and predict the next phrase. One model does all three jobs.
-- **Japanese.** The v6 models generate the conversion directly from a kana reading and rerank AzooKey candidates together with their own, using left context.
+- **Japanese.** Mobile `vimeml-ja-v7-20m` (8L 6:1 pure fused MQA, `16.33M` params, `kvbatch-v5` / `VML2`) and desktop `vimeml-ja-v6-200m` generate the conversion directly from a kana reading and rerank AzooKey candidates together with their own, using left context.
 - **Trilingual.** `vimeml-multi-v1` pairs `1b` (`1,041.9M`) and distilled `200m` (`202.7M`) desktop PyTorch models with a shared 32,768-piece vocabulary for Chinese pinyin conversion/reranking/prediction, Japanese kana conversion/reranking, and English pure-LM next-word/prefix completion.
 
 These are custom PyTorch models for input methods. They are not instruction-tuned assistants and not Transformers `AutoModel` integrations.
@@ -30,7 +30,9 @@ These are custom PyTorch models for input methods. They are not instruction-tune
 | **vimeml-zh-v2-200m** | Chinese | 193,625,088 | Desktop (PyTorch, GPU): the same three jobs | [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2) `200m/` |
 | **vimeml-zh-v2-800m** | Chinese | 776,524,928 | Desktop (PyTorch, GPU): the same three jobs, most accurate | [Voltline/vimeml-zh-v2](https://huggingface.co/Voltline/vimeml-zh-v2) `800m/` |
 | vimeml-tiny-zh-v1 | Chinese | 20,036,736 | iPhone: Rime rerank and prediction; replaced by v2-20m in Vime (no fallback) | [Voltline/vimeml-tiny-zh-v1](https://huggingface.co/Voltline/vimeml-tiny-zh-v1) |
-| **vimeml-ja-v6-20m** | Japanese | 20,036,736 | iPhone: kana-to-text generation and AzooKey rerank (Core ML INT8) | [Voltline/vimeml-ja-v6](https://huggingface.co/Voltline/vimeml-ja-v6) `20m/` |
+| **vimeml-ja-v7-20m** | Japanese | 16,326,016 | iPhone: kana-to-text generation and AzooKey rerank (pure fused MQA `kvbatch-v5` / `VML2`) | [Voltline/vimeml-ja-v7](https://huggingface.co/Voltline/vimeml-ja-v7) `20m/` |
+| vimeml-ja-v6-20m | Japanese | 20,036,736 | iPhone: kana-to-text generation and AzooKey rerank (Core ML INT8); superseded by v7-20m on mobile | [Voltline/vimeml-ja-v6](https://huggingface.co/Voltline/vimeml-ja-v6) `20m/` |
+| **vimeml-ja-v6-200m** | Japanese | 193,625,088 | Desktop (PyTorch, GPU): kana-to-text generation and AzooKey rerank | [Voltline/vimeml-ja-v6](https://huggingface.co/Voltline/vimeml-ja-v6) `200m/` |
 | V4.2 | Japanese | 15,070,848 | iPhone: AzooKey rerank; replaced by v6-20m in Vime (no fallback) | [Voltline/vimeml-tiny-ja-v4.2](https://huggingface.co/Voltline/vimeml-tiny-ja-v4.2) |
 | V2.1 | Japanese | 12,537,920 | Previous deployment | [Voltline/vimeml-tiny-ja-v2.1](https://huggingface.co/Voltline/vimeml-tiny-ja-v2.1) |
 | **vimeml-multi-v1-1b** | ZH / JA / EN | 1,041,855,232 | Desktop (PyTorch): ZH pinyin, JA kana, EN next/prefix LM | [Voltline/vimeml-multi-v1](https://huggingface.co/Voltline/vimeml-multi-v1) `1b/` |
@@ -96,6 +98,14 @@ Blind exact Top-1 on `ime-standard-zh-v1-r1` (CrossWOZ, RiSAWOZ, KdConv dialogue
 The preregistered confirmation against Rime passed (+329/−19, p = 3.6e-74). Reports (Chinese): [plan](docs/zh-CN/zh/training/training-zh-v1-plan.md), [training](docs/zh-CN/zh/reports/zh-v1-20261110/training.md), [blind and baselines](docs/zh-CN/zh/reports/zh-v1-20261111/blind-and-baselines.md), [iOS release](docs/zh-CN/zh/reports/zh-v1-20261111/ios-release.md).
 
 ## Japanese
+
+### v7: mobile pure-MQA architecture
+
+| Model | Target | Status |
+| --- | --- | --- |
+| `vimeml-ja-v7-20m` | iPhone / mobile | Confirmed 2027-01-01 (`jv7_m8_d384_s1-c40`, `kvbatch-v5` / `VML2`) |
+
+`vimeml-ja-v7-20m` (`tiny_gpt_zh_v3`) migrates mobile Japanese generation and AzooKey reranking to 8 layers, `d_model = d_emb = 384`, pure fused 6:1 MQA (`Q = 6, KV = 1, head_dim = 64`), SwiGLU `960`, `RoPE`, per-head `QK-norm`, and 0 `ShortConv` (`16,326,016` params), unifying the mobile runtime contract with `vimeml-zh-v3-20m`. On the preregistered confirmation (`2027-01-01`, third opening of `ime-kana-ja-v1` and `ime-kana-ja-colloq-v1` test, [report](docs/ja/reports/ja-v7-20m-confirmation-20270101/report.md)): `H1` passed (`kana` lenient Top-1 `510 → 526/600`, `+16`, `p = 0.0231`), both `v6-20m` guards passed (`kana` `−2`, `p = 0.7949`, exact `+9` `73.17% vs 71.67%`; `colloq` `+1`, `p = 1.0`), `H2` was not met (no accuracy-superiority claim over `v6-20m`), `0` fallbacks. On iPhone 13 Pro, `rerank` `p50` drops `14.0%` (`33.70 → 28.97 ms`), `generateAndMerge` `p50` drops `18.3%` (`158.56 → 129.49 ms`), `ΔPeak` drops `13.2 MiB` (`−27.1%`), and 3×65s stays `100% <= 60 ms` ([Mac & device report](docs/ja/mac/mac-ja-v7-20m.md)). Desktop `200M` remains in [Voltline/vimeml-ja-v6](https://huggingface.co/Voltline/vimeml-ja-v6).
 
 ### v6: kana to text
 
