@@ -8,7 +8,7 @@
 
 | 发布名称 | 端 | 参数 | 分词器 | 来源候选 | 推理接口 | 状态 |
 | --- | --- | ---: | --- | --- | --- | --- |
-| `vimeml-ja-v7-20m` | 手机（Core ML INT8 `kvbatch-v5` / `VML2`） | `16,326,016` | `12,288`（同 `v6`，`61d71460…aa53`） | `jv7_m8_d384_s1-c40`（8L `d=384` 6:1 纯融合 MQA + `RoPE` + `QK-norm`，0 `ShortConv`） | `kvbatch-v5`（`kv_layers = 8`, `kv_heads = 1`, `head_dim = 64`, `conv_layers = 0`, `has_qkv_conv = false`） | 2027-01-01 预注册 `test` 确认通过（待 HF 上传及本地 Core ML 补传） |
+| `vimeml-ja-v7-20m` | 手机（Core ML INT8 `kvbatch-v5` / `VML2`） | `16,326,016` | `12,288`（同 `v6`，`61d71460…aa53`） | `jv7_m8_d384_s1-c40`（8L `d=384` 6:1 纯融合 MQA + `RoPE` + `QK-norm`，0 `ShortConv`） | `kvbatch-v5`（`kv_layers = 8`, `kv_heads = 1`, `head_dim = 64`, `conv_layers = 0`, `has_qkv_conv = false`） | 2027-01-01 已发布至 `Voltline/vimeml-ja-v7`（revision `854fc05d`，`source_commit 10d7a85`，待本地补传 Core ML） |
 
 ## 仓库目录与 Core ML 补传分工
 
