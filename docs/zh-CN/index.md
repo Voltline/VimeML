@@ -21,6 +21,7 @@
 | [vimeml-zh-v2 发布范围](zh/release-zh-v2-plan.md) | `vimeml-zh-v2-20m`（手机，2026-11-23 发布，2026-12-08 更新为 `rs-p05`，2026-12-22 确认 `inc-kl-r2`）、`vimeml-zh-v2-200m`、`vimeml-zh-v2-800m`（桌面），都用 12K、都能拼音生成；200M 六臂与 20M 联合预训练只作研发记录；发布门槛；数据合规只针对 20M |
 | [vimeml-zh-v3 发布范围](zh/release-zh-v3-plan.md) | `vimeml-zh-v3-20m`（手机，`w6_m9_d384_s2`，9L `d=384` 6:1 纯融合 MQA，0 `ShortConv`，`17.78M` 参数，默认 `s7_b12_g4`，发布至 `Voltline/vimeml-zh-v3`；桌面 `200M/800M` 沿用 `v2`） |
 | [vimeml-ja-v6 发布范围](ja/release-ja-v6-plan.md) | `vimeml-ja-v6-20m`（手机，2026-11-28 test 确认通过，Mac / Vime 交接）、`vimeml-ja-v6-200m`（桌面，待 test 确认和桌面延迟测试），都用 12K、都能假名生成；没有 800M；编号接续 V5；发布门槛 |
+| [vimeml-ja-v7 发布范围](ja/release-ja-v7-plan.md) | `vimeml-ja-v7-20m`（手机，`jv7_m8_d384_s1`，8L `d=384` 6:1 纯融合 MQA `kvbatch-v5` / `VML2`，Mac & iPhone 13 Pro 已通过，[训练记录](ja/training/training-ja-v7-20m-plan.md)、[确认计划](ja/benchmarks/confirmation-ja-v7-20m-plan.md)、[Mac 与真机](ja/mac/mac-ja-v7-20m.md)；桌面 `200M` 沿用 `v6`） |
 | [vimeml-tiny-zh-v1语料](zh/data-zh-v1.md) | 已冻结为 export-r1（2026-11-10）：FineWeb2 cmn_Hani 21 分片与 LCCC，繁转简、规则过滤、垃圾站剔除、95.5 万条人工审核队列 |
 | [中文 tokenizer 词表对比](zh/reports/zh-v1-20261106/tokenizer-vocab.md) | 只训 tokenizer：8K–32K 与覆盖率 0.9995/0.9999；20M 只实验 8K 和 12K，200M 再开 16K–32K |
 

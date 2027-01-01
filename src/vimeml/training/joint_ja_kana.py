@@ -50,10 +50,10 @@ import time
 import numpy as np
 import torch
 
-from vimeml.training.data import file_sha, write_json
+from vimeml.training.data import file_sha, resolve_read_path, write_json
 from vimeml.training.distributed import Context, NullWriter, setup as setup_parallel
 from vimeml.training.model_zh13 import GPTZh13Config, TinyGPTZh13
-from vimeml.training import model_zh200m
+from vimeml.training import model_zh200m, model_zh_v3
 from vimeml.training.train import optimizer_for, learning_rate, atomic_checkpoint, resolve_precision, amp_context
 from vimeml.posttraining.streams import TaskCollator
 
@@ -65,9 +65,11 @@ PLAIN_KINDS = ("plain", "chat", "web")
 SPECIAL = {"pad": 0, "unk": 1, "bos": 2, "eos": 3}
 CROP_MINIMUM = 8
 FAMILIES = {"tiny_gpt_zh13": (GPTZh13Config, TinyGPTZh13, "vimeml_tiny_gpt_zh13"),
-            "tiny_gpt_zh200m": (model_zh200m.GPTZh200mConfig, model_zh200m.TinyGPTZh200m, "vimeml_tiny_gpt_zh200m")}
+            "tiny_gpt_zh200m": (model_zh200m.GPTZh200mConfig, model_zh200m.TinyGPTZh200m, "vimeml_tiny_gpt_zh200m"),
+            model_zh_v3.ARCHITECTURE: (model_zh_v3.ZhV3Config, model_zh_v3.ZhV3Decoder, model_zh_v3.FORMAT)}
 SOURCE_FILES = ("src/vimeml/training/joint_ja_kana.py", "src/vimeml/training/model_zh13.py",
-                "src/vimeml/training/model_zh200m.py", "src/vimeml/training/model_v2.py",
+                "src/vimeml/training/model_zh200m.py", "src/vimeml/training/model_zh_v3.py",
+                "src/vimeml/training/model_v2.py",
                 "src/vimeml/training/train.py", "src/vimeml/training/runtime_v2.py",
                 "src/vimeml/training/distributed.py", "src/vimeml/posttraining/streams.py",
                 "src/vimeml/training/zh_desktop.py", "scripts/ja/training/train_ja_kana.py")
@@ -114,9 +116,9 @@ class Permutation:
 class Store:
     def __init__(self, directory, split):
         self.directory, self.split = Path(directory), split
-        self.ids = np.memmap(self.directory / f"{split}.tokens.bin", mode="r", dtype="<u2")
-        self.offsets = np.memmap(self.directory / f"{split}.offsets.bin", mode="r", dtype="<u8")
-        self.first = np.memmap(self.directory / f"{split}.first.bin", mode="r", dtype="u1")
+        self.ids = np.memmap(resolve_read_path(self.directory / f"{split}.tokens.bin"), mode="r", dtype="<u2")
+        self.offsets = np.memmap(resolve_read_path(self.directory / f"{split}.offsets.bin"), mode="r", dtype="<u8")
+        self.first = np.memmap(resolve_read_path(self.directory / f"{split}.first.bin"), mode="r", dtype="u1")
         if len(self.offsets) != len(self.first) + 1 or int(self.offsets[-1]) != len(self.ids):
             raise ValueError(f"{directory}/{split} storage size mismatch")
 
@@ -474,7 +476,7 @@ def load_source(model, path, architecture):
 def load_teacher(path, plan, device):
     """Load frozen distillation teacher (12K tiny_gpt_zh200m or tiny_gpt_zh800m with matching tokenizer)."""
     from vimeml.training.zh_desktop import desktop_family
-    saved = torch.load(path, map_location="cpu", weights_only=True)
+    saved = torch.load(resolve_read_path(path), map_location="cpu", weights_only=True)
     family = desktop_family(saved)
     if family is None:
         raise ValueError("The teacher is not a tiny_gpt_zh200m or tiny_gpt_zh800m checkpoint")
